@@ -1,5 +1,6 @@
 import type { Config } from '@react-router/dev/config';
 import { portfolioProjects } from './src/data/portfolioProjects';
+import { softwareProjects } from './src/data/softwareProjects';
 
 export default {
   appDirectory: 'src',
@@ -24,6 +25,7 @@ export default {
   // getStaticPaths() can't and won't include it.
   prerender: async ({ getStaticPaths }) => {
     const portfolioPaths = portfolioProjects.map((project) => `/portfolio/${project.slug}`);
-    return [...getStaticPaths(), ...portfolioPaths];
+    const softwarePaths = softwareProjects.map((project) => `/softver/${project.slug}`);
+    return [...getStaticPaths(), ...portfolioPaths, ...softwarePaths];
   },
 } satisfies Config;

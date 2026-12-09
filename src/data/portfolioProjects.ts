@@ -362,8 +362,8 @@ export const portfolioProjects: PortfolioProject[] = [
     slug: 'komotraks',
     title: 'Komotraks',
     description: {
-      sr: 'Komarnici, harmonika vrata i zavese – Beograd',
-      en: 'Insect screens, folding doors and blinds – Belgrade',
+      sr: 'Komarnici, harmonika vrata i zavese, Beograd',
+      en: 'Insect screens, folding doors and blinds, Belgrade',
     },
     longDescription: {
       sr: 'Web sajt za Komotraks – firmu specijalizovanu za ugradnju komarnika, harmonika vrata i zavesa po meri u Beogradu. Sajt je izgrađen kao lead-gen platforma sa jasno istaknutim brojem telefona, formom za zakazivanje besplatnog merenja i lokalnim SEO-om za beogradske opštine – Novi Beograd, Vračar, Zvezdaru, Voždovac i Palilulu.',

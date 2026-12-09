@@ -18,6 +18,7 @@ export default [
   route('izrada-web-shopa', 'izradaWebShopa.tsx'),
   route('promet-sistem', 'prometSistem.tsx'),
   route('portfolio/:slug', 'portfolioDetail.tsx'),
+  route('softver/:slug', 'softverDetail.tsx'),
   route('thank-you', 'thankYou.tsx'),
   route('resources', 'resources.tsx'),
   route('resources/quiz', 'resourcesQuiz.tsx'),

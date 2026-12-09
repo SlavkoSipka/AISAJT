@@ -3,9 +3,9 @@ import { IzradaSajtaDetaljiPage } from './components/pages/IzradaSajtaDetaljiPag
 import { buildPageMeta } from './utils/pageMeta';
 
 export const meta: MetaFunction = () => buildPageMeta({
-  title: 'AiSajt Tim i Proces Rada | Šta ti donosi dobar sajt? | AiSajt',
-  description: 'Upoznaj AiSajt tim i naš proces rada. Pogledaj kako dobar sajt donosi nove klijente i jaču online prisutnost. Video i detalji od AiSajt tima.',
-  keywords: 'aisajt tim, proces izrade sajta, dobar sajt, web sajt',
+  title: 'Softver po meri za firme | AiSajt tim i proces rada',
+  description: 'Softver po meri i digitalizacija poslovanja za male i srednje firme. Pogledajte video, naše projekte i zakažite besplatan poziv sa AiSajt timom.',
+  keywords: 'softver po meri, digitalizacija poslovanja, izrada softvera, aisajt tim',
   canonical: 'https://aisajt.com/izrada-sajta-detalji',
 });
 

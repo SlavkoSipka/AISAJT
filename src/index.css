@@ -1433,3 +1433,226 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .lg-phone-ring::after { animation: none; opacity: 0; }
 }
+
+/* ─── Funnel pokret (/izrada-sajta-detalji) ───────────────────────────────
+   Hero je jedini autorski trenutak: čist CSS, kreće sa prvim iscrtavanjem i
+   radi i pre hidratacije. Ostatak stranice se otkriva kao priča po sekciji
+   (naslov reč po reč, pa tekst, pa sadržaj) kroz data-reveal. JS sakriva
+   samo elemente ispod ekrana, pa bez JS-a ništa ne ostaje skriveno. */
+:root {
+  --fx-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Globalni sectionFadeIn bi sve sekcije pomerio istim pokretom u istom
+   trenutku; ova stranica ima sopstvenu koreografiju, pa ga ovde gasimo. */
+.fx-page section {
+  animation: none;
+  will-change: auto;
+}
+
+/* Globalno pravilo za telefon daje svakom linku i dugmetu padding 12px 16px i
+   visinu 48px. Ovde to razvlači kartice portfolija i dane u kalendaru, pa ga
+   poništavamo. :where() drži specifičnost na nivou elementa, tako da Tailwind
+   klase (px-6, h-12, min-h-[44px]) i dalje imaju prednost. */
+:where(.fx-page) a,
+:where(.fx-page) button {
+  min-height: 0;
+  padding: 0;
+}
+
+@keyframes fx-rise {
+  from { opacity: 0; transform: translateY(20px); }
+}
+@keyframes fx-fade {
+  from { opacity: 0; }
+}
+@keyframes fx-word {
+  /* 150%: i kvačice na velikim slovima (Š, Ž) ostaju ispod maske */
+  from { transform: translateY(150%); }
+}
+@keyframes fx-lift {
+  from { transform: translateY(14px); }
+}
+@keyframes fx-open {
+  from { clip-path: inset(6% 5% 6% 5% round 28px); transform: scale(1.035); }
+  to { clip-path: inset(0 0 0 0 round 16px); transform: none; }
+}
+
+/* Reči naslova: svaka izranja iz sopstvene maske */
+.fx-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding: 0.1em 0.04em 0.2em;
+  margin: -0.1em -0.04em -0.2em;
+}
+.fx-word > span {
+  display: inline-block;
+}
+
+/* Hero: jedna sekvenca od naslova do dokaza */
+.fx-hero {
+  animation-name: var(--fx-name, fx-rise);
+  animation-duration: var(--fx-dur, 900ms);
+  animation-timing-function: var(--fx-ease);
+  animation-delay: var(--fx-delay, 0ms);
+  animation-fill-mode: backwards;
+}
+.fx-hero--rise { --fx-name: fx-rise; }
+.fx-hero--fade { --fx-name: fx-fade; --fx-dur: 1000ms; }
+.fx-hero--lift { --fx-name: fx-lift; --fx-dur: 800ms; }
+.fx-hero--open { --fx-name: fx-open; --fx-dur: 1200ms; }
+.fx-hero--words .fx-word > span {
+  animation: fx-word 900ms var(--fx-ease) backwards;
+  animation-delay: calc(var(--fx-delay, 0ms) + var(--w, 0) * 55ms);
+}
+
+/* Otkrivanje pri skrolovanju */
+[data-reveal][data-armed] {
+  transition-property: opacity, transform, clip-path;
+  transition-duration: var(--fx-dur, 900ms);
+  transition-timing-function: var(--fx-ease);
+  /* --d: uvek; --dl: samo kada su kolone jedna pored druge; --i: kolona u mreži */
+  transition-delay: calc(var(--d, 0ms) + var(--dl, 0ms) + var(--i, 0) * 90ms);
+}
+[data-reveal="rise"][data-armed]:not([data-shown]) { opacity: 0; transform: translateY(28px); }
+[data-reveal="fade"][data-armed]:not([data-shown]) { opacity: 0; }
+
+/* Naslov sekcije: reči izranjaju redom */
+[data-reveal="words"][data-armed] .fx-word > span {
+  transition: transform 900ms var(--fx-ease);
+  transition-delay: calc(var(--d, 0ms) + var(--w, 0) * 45ms);
+}
+[data-reveal="words"][data-armed]:not([data-shown]) .fx-word > span { transform: translateY(150%); }
+
+/* Kalendar je odredište svakog dugmeta, pa se nikad ne sakriva: samo
+   kratko dokliza sa strane, a može da se klikne od prvog trenutka. */
+[data-reveal="slide"][data-armed] { --fx-dur: 650ms; }
+[data-reveal="slide"][data-armed]:not([data-shown]) { transform: translateX(24px); }
+
+/* Portfolio: kartica izranja, a snimak sajta se "učita" odozgo nadole */
+[data-reveal="card"][data-armed]:not([data-shown]) { opacity: 0; transform: translateY(32px); }
+[data-reveal="card"][data-armed] .fx-shot {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1200ms var(--fx-ease);
+  transition-delay: calc(var(--d, 0ms) + var(--i, 0) * 90ms + 220ms);
+}
+[data-reveal="card"][data-armed]:not([data-shown]) .fx-shot { clip-path: inset(0 0 100% 0); }
+
+/* Softver: prozor aplikacije izranja, ekran se iscrta odozgo nadole, a manji
+   snimak doklizi preko ugla tek kada je glavni ekran već tu. Smer dolaska
+   manjeg snimka (--dx) prati stranu na kojoj stoji. */
+[data-reveal="window"][data-armed] { --fx-dur: 1100ms; }
+[data-reveal="window"][data-armed]:not([data-shown]) { opacity: 0; transform: translateY(40px) scale(0.97); }
+[data-reveal="window"][data-armed] .fx-shot {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1300ms var(--fx-ease);
+  transition-delay: calc(var(--d, 0ms) + 260ms);
+}
+[data-reveal="window"][data-armed]:not([data-shown]) .fx-shot { clip-path: inset(0 0 100% 0); }
+[data-reveal="window"][data-armed] .fx-detail {
+  transition: opacity 700ms var(--fx-ease), transform 1000ms var(--fx-ease);
+  transition-delay: calc(var(--d, 0ms) + 760ms);
+}
+[data-reveal="window"][data-armed]:not([data-shown]) .fx-detail { opacity: 0; transform: translate(var(--dx, 32px), 20px); }
+
+/* Tim: kartica izranja, fotografija se otkriva odozdo i smiruje u okviru */
+[data-reveal="portrait"][data-armed]:not([data-shown]) { opacity: 0; transform: translateY(28px); }
+[data-reveal="portrait"][data-armed] .fx-photo {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1300ms var(--fx-ease), transform 1600ms var(--fx-ease);
+  transition-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+[data-reveal="portrait"][data-armed]:not([data-shown]) .fx-photo { clip-path: inset(100% 0 0 0); transform: scale(1.12); }
+
+/* Završna slika se otvara kao prozor, kao video u heru */
+[data-reveal="open"][data-armed] { clip-path: inset(0 0 0 0 round 16px); --fx-dur: 1300ms; }
+[data-reveal="open"][data-armed]:not([data-shown]) { clip-path: inset(9% 8% 9% 8% round 28px); }
+[data-reveal="open"][data-armed] img { transition: transform 1600ms var(--fx-ease); transition-delay: var(--d, 0ms); }
+[data-reveal="open"][data-armed]:not([data-shown]) img { transform: scale(1.14); }
+
+/* Proces kao priča: sadržaj (visine --pin-h, meri ga JS) je zakačen ispod
+   zaglavlja, na visokom ekranu centriran. Odstojnik ispod daje oko pola
+   ekrana skrola po koraku, a kartice se smenjuju na skrol. Odlazak je brži
+   od dolaska. */
+.fx-process-pin { top: max(5rem, calc((100vh - var(--pin-h, 0px)) / 2)); }
+.fx-process-spacer { height: calc(var(--steps, 4) * 50vh); }
+@supports (height: 100svh) {
+  .fx-process-pin { top: max(5rem, calc((100svh - var(--pin-h, 0px)) / 2)); }
+  .fx-process-spacer { height: calc(var(--steps, 4) * 50svh); }
+}
+@media (min-width: 768px) {
+  .fx-process-pin { top: max(6.5rem, calc((100vh - var(--pin-h, 0px)) / 2)); }
+  .fx-process-spacer { height: calc(var(--steps, 4) * 60vh); }
+  @supports (height: 100svh) {
+    .fx-process-pin { top: max(6.5rem, calc((100svh - var(--pin-h, 0px)) / 2)); }
+    .fx-process-spacer { height: calc(var(--steps, 4) * 60svh); }
+  }
+}
+.fx-step {
+  transition: opacity 260ms ease-out, transform 320ms ease-out;
+}
+
+/* Režim liste: zakačeni sadržaj ne staje u ekran, pa su koraci jedan ispod
+   drugog, svi vidljivi, bez navigacije koja zavisi od skrola. */
+.fx-process[data-mode="list"] .fx-process-pin { position: static; }
+.fx-process[data-mode="list"] .fx-process-spacer { display: none; }
+.fx-process[data-mode="list"] .fx-process-steps { gap: 0.75rem; }
+.fx-process[data-mode="list"] .fx-step { grid-area: auto; opacity: 1; transform: none; pointer-events: auto; }
+.fx-process[data-mode="list"] .fx-process-rail,
+.fx-process[data-mode="list"] .fx-process-progress,
+.fx-process[data-mode="list"] .fx-process-next { display: none; }
+.fx-step[data-state="past"] { opacity: 0; transform: translateY(-24px) scale(0.98); pointer-events: none; }
+.fx-step[data-state="future"] { opacity: 0; transform: translateY(32px); pointer-events: none; }
+.fx-step[data-state="current"] {
+  transition: opacity 600ms var(--fx-ease) 140ms, transform 800ms var(--fx-ease) 140ms;
+}
+
+/* Na telefonu nema stepenastog kašnjenja između kolona, a kalendar izranja */
+@media (max-width: 1023px) {
+  [data-reveal] { --dl: 0ms !important; }
+  [data-reveal="slide"][data-armed]:not([data-shown]) { transform: translateY(16px); }
+}
+@media (max-width: 767px) {
+  [data-reveal] { --i: 0 !important; }
+}
+@media (max-width: 639px) {
+  /* Mala fotografija u redu: samo maska, bez uvećanja koje bi izašlo iz okvira */
+  [data-reveal="portrait"][data-armed]:not([data-shown]) .fx-photo { transform: none; }
+}
+
+/* Smanjen pokret: bez pomeranja i maski, samo kratko pojavljivanje.
+   Specifičnije od globalnog pravila za smanjen pokret, pa ga nadjačava. */
+@media (prefers-reduced-motion: reduce) {
+  .fx-hero {
+    animation-name: fx-fade !important;
+    animation-duration: 400ms !important;
+    animation-delay: 0ms !important;
+  }
+  .fx-hero--words .fx-word > span,
+  .fx-hero--lift { animation: none !important; }
+  [data-reveal][data-armed] {
+    transition-property: opacity !important;
+    transition-duration: 400ms !important;
+    transition-delay: 0ms !important;
+  }
+  [data-reveal][data-armed]:not([data-shown]) { transform: none !important; }
+  [data-reveal="words"][data-armed]:not([data-shown]),
+  [data-reveal="open"][data-armed]:not([data-shown]) { opacity: 0; }
+  [data-reveal="open"][data-armed],
+  [data-reveal="open"][data-armed]:not([data-shown]) { clip-path: inset(0 0 0 0 round 16px) !important; }
+  [data-reveal][data-armed] .fx-word > span,
+  [data-reveal][data-armed] .fx-shot,
+  [data-reveal][data-armed] .fx-photo,
+  [data-reveal][data-armed] .fx-detail,
+  [data-reveal="open"][data-armed] img {
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+  }
+  .fx-step,
+  .fx-step[data-state] {
+    transform: none !important;
+    transition: opacity 200ms ease !important;
+  }
+}

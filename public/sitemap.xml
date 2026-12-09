@@ -52,6 +52,29 @@
     <priority>0.95</priority>
   </url>
 
+  <!-- Softver po meri: stranice projekata (/softver/:slug), linkovane iz
+       sekcije #softver na /izrada-sajta-detalji. -->
+  <url>
+    <loc>https://aisajt.com/softver/atina</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <url>
+    <loc>https://aisajt.com/softver/marze</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <url>
+    <loc>https://aisajt.com/softver/skor</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
   <!-- Web Dizajn Page - FOURTH MOST IMPORTANT -->
   <url>
     <loc>https://aisajt.com/web-dizajn</loc>

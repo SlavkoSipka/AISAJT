@@ -491,8 +491,8 @@ export function ClipPlayer({
             <span
               className={`block ${accentBadge} backdrop-blur-sm rounded-lg px-3 py-2 md:px-4 md:py-2.5 border`}
             >
-              <span className="block text-white font-bold text-xs md:text-sm mb-0.5">{headline}</span>
-              <span className="block text-white/70 text-[10px] md:text-xs">{subline}</span>
+              <span className="block text-white font-bold text-sm mb-0.5">{headline}</span>
+              <span className="block text-white/75 text-xs">{subline}</span>
             </span>
           </span>
         </button>

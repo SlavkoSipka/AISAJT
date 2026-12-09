@@ -1,13 +1,13 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle, Play, ExternalLink, Star, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Phone, X } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
 import { useLanguage } from '../../hooks/useLanguage';
 import { SEOHelmet } from '../seo/SEOHelmet';
 import { portfolioProjects } from '../../data/portfolioProjects';
+import { softwareProjects } from '../../data/softwareProjects';
 import { BookingCalendar, formatBookingSlot } from '../booking/BookingCalendar';
 import { ClipPlayer } from '../video/ClipPlayer';
-import { usePointerFine } from '../../hooks/usePointerFine';
 import { trackCTAClick, trackFormSubmitAttempt, trackFormError, trackPhoneClick } from '../../utils/analytics';
 import { useMetaPixel } from '../../hooks/useMetaPixel';
 import {
@@ -20,94 +20,312 @@ import {
 } from '../../utils/metaPixel';
 import { submitFunnelForm } from '../../utils/hubspot';
 import { NAP } from '../../lib/site-config';
+import { ARROW, BTN, CONTAINER, FOCUS, SECTION, TYPE, useIsomorphicLayoutEffect, useScrollReveal, vars } from '../funnel/ui';
+import { Words } from '../funnel/Words';
+import { FunnelCta, FunnelFooter, FunnelHeader, PhoneLink } from '../funnel/FunnelChrome';
 
-/* ─── useCountUp hook ─────────────────────────────────────────────────── */
-function useCountUp(target: number, duration = 1400, started = false) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!started) return;
-    let start = 0;
-    const startTime = performance.now();
-    const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const next = Math.round(eased * target);
-      if (next !== start) { start = next; setCount(next); }
-      if (progress < 1) requestAnimationFrame(tick);
+/* ─── Proces kao priča ────────────────────────────────────────────────────
+   Sadržaj sekcije se zakači za ekran i na njemu stoji jedan korak. Skrol menja
+   korak: trenutni odlazi gore, sledeći izranja odozdo. Kači se samo sadržaj
+   (svoje visine), ne scena od celog ekrana, pa sekcija ulazi i izlazi sa
+   istim razmakom kao sve ostale. Ispod njega je prazan odstojnik koji daje
+   skrol za korake (.fx-process-spacer u index.css). Sva četiri koraka su
+   stalno u DOM-u, pa čitač ekrana i pretraživač vide ceo proces redom. */
+const PROCESS_STEPS = {
+  sr: [
+    { title: 'Besplatan poziv', text: 'Ispričate nam kako firma radi i gde gubite najviše vremena.' },
+    { title: 'Predlog i ponuda', text: 'Jasno: šta pravimo, koliko košta i kada je gotovo. Bez skrivenih troškova.' },
+    { title: 'Izrada po meri', text: 'Pravimo softver za vaš način rada, a vi ste stalno u kontaktu sa timom.' },
+    { title: 'Uvođenje i podrška', text: 'Pomažemo da ga uvedete u rad i ostajemo tu kada zatreba izmena.' },
+  ],
+  en: [
+    { title: 'Free call', text: 'You tell us how your business runs and where you lose the most time.' },
+    { title: 'Proposal and quote', text: 'Clearly: what we build, what it costs and when it is done. No hidden costs.' },
+    { title: 'Built to fit', text: 'We build software around the way you work, and you stay in touch with the team.' },
+    { title: 'Rollout and support', text: 'We help you put it to work and stay available whenever a change is needed.' },
+  ],
+};
+
+function ProcessStory({ sr, onBook }: { sr: boolean; onBook: () => void }) {
+  const steps = sr ? PROCESS_STEPS.sr : PROCESS_STEPS.en;
+  const n = steps.length;
+  const sectionRef = useRef<HTMLElement>(null);
+  const pinRef = useRef<HTMLDivElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  /* Kada zakačeni sadržaj ne staje u ekran (telefon položen, mali ekran,
+     uvećan sistemski font na Androidu), koraci se prikazuju kao obična lista. */
+  const [listMode, setListMode] = useState(false);
+  const [measureTick, setMeasureTick] = useState(0);
+
+  /* Visina sadržaja ide u --pin-h: po njoj CSS centrira zakačeni blok na
+     visokom ekranu. Ako ni ispod zaglavlja ne staje, prelazimo na listu. */
+  useIsomorphicLayoutEffect(() => {
+    if (listMode) return;
+    const pin = pinRef.current;
+    const section = sectionRef.current;
+    if (!pin || !section) return;
+    const fit = () => {
+      const h = pin.offsetHeight;
+      section.style.setProperty('--pin-h', `${h}px`);
+      const top = parseFloat(getComputedStyle(pin).top) || 0;
+      if (top + h + 8 > window.innerHeight) setListMode(true);
     };
-    requestAnimationFrame(tick);
-  }, [started, target, duration]);
-  return count;
-}
+    fit();
+    if (!('ResizeObserver' in window)) return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(pin);
+    return () => ro.disconnect();
+  }, [listMode, measureTick, sr]);
 
-function useInView(threshold = 0.25): [React.RefObject<HTMLDivElement>, boolean] {
-  const ref = useRef<HTMLDivElement>(null!);
-  const [inView, setInView] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setInView(true); obs.disconnect(); }
-    }, { threshold });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [threshold]);
-  return [ref, inView];
-}
-
-function useReveal(): [React.RefObject<HTMLElement>, boolean] {
-  const ref = useRef<HTMLElement>(null!);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setVisible(true); obs.disconnect(); }
-    }, { threshold: 0.12 });
-    obs.observe(el);
-    return () => obs.disconnect();
+    let lastW = window.innerWidth;
+    let lastH = window.innerHeight;
+    const onResize = () => {
+      /* Mobilni pregledač menja visinu dok se traka sa adresom skuplja; to
+         ne sme da prebacuje režim, samo prava promena veličine ili okretanje. */
+      if (Math.abs(window.innerWidth - lastW) < 2 && Math.abs(window.innerHeight - lastH) < 120) return;
+      lastW = window.innerWidth;
+      lastH = window.innerHeight;
+      setListMode(false);
+      setMeasureTick((t) => t + 1);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
-  return [ref, visible];
+
+  useEffect(() => {
+    let raf = 0;
+    /* Koliko je zakačeni blok odmakao od svog mesta u toku stranice, kroz
+       visinu odstojnika: 0 pre kačenja, 1 kada se otkači. */
+    const measure = () => {
+      raf = 0;
+      const pin = pinRef.current;
+      const spacer = spacerRef.current;
+      if (!pin || !spacer) return;
+      const range = spacer.offsetHeight;
+      if (range <= 0) return;
+      const offset = pin.getBoundingClientRect().top - (spacer.getBoundingClientRect().top - pin.offsetHeight);
+      const p = Math.min(1, Math.max(0, offset / range));
+      setActive(Math.min(n - 1, Math.floor(p * n)));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [n]);
+
+  /* Skok na korak: sredina njegovog dela skrola. */
+  const goTo = (i: number) => {
+    const pin = pinRef.current;
+    const spacer = spacerRef.current;
+    if (!pin || !spacer) return;
+    const range = spacer.offsetHeight;
+    const flowTop = spacer.getBoundingClientRect().top - pin.offsetHeight + window.scrollY;
+    const pinTop = parseFloat(getComputedStyle(pin).top) || 0;
+    window.scrollTo({ top: flowTop - pinTop + range * ((i + 0.5) / n), behavior: 'smooth' });
+  };
+
+  return (
+    <section
+      ref={sectionRef}
+      id="process"
+      className={`fx-process relative bg-slate-50 border-t border-slate-200 ${SECTION}`}
+      data-mode={listMode ? 'list' : 'pin'}
+      style={vars({ '--steps': n })}
+    >
+      <div className={CONTAINER}>
+        <div ref={pinRef} className="fx-process-pin sticky">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-10 lg:gap-16 items-center">
+            <div className="lg:col-span-5">
+              <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
+                <Words text={sr ? 'Kako izgleda saradnja' : 'How we work together'} />
+              </h2>
+              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 mt-4 md:mt-5 max-w-[48ch]`}>
+                {sr
+                  ? 'Od prvog poziva do softvera koji koristite svakog dana.'
+                  : 'From the first call to software you use every day.'}
+              </p>
+
+              {/* Mapa koraka (desktop): linija se puni do trenutnog koraka */}
+              <ol aria-hidden="true" className="fx-process-rail hidden lg:block relative mt-12">
+                <span className="absolute left-[15px] top-[26px] bottom-[26px] w-px bg-slate-200" />
+                <span
+                  className="absolute left-[15px] top-[26px] bottom-[26px] w-px bg-indigo-600 origin-top transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{ transform: `scaleY(${active / (n - 1)})` }}
+                />
+                {steps.map((step, i) => (
+                  <li key={step.title} className="relative">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => goTo(i)}
+                      className="group flex w-full items-center gap-4 py-2.5 text-left"
+                    >
+                      <span
+                        className={`relative z-10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums transition-[background-color,border-color,color,box-shadow] duration-300 ${
+                          i < active
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : i === active
+                              ? 'border-indigo-600 bg-white text-indigo-700 shadow-[0_0_0_4px_rgba(99,102,241,0.15)]'
+                              : 'border-slate-200 bg-white text-slate-400'
+                        }`}
+                      >
+                        {i < active ? <Check className="h-4 w-4" strokeWidth={2.5} /> : i + 1}
+                      </span>
+                      <span
+                        className={`text-base font-semibold transition-colors duration-300 group-hover:text-slate-900 ${
+                          i === active ? 'text-slate-900' : i < active ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
+                        {step.title}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="lg:col-span-7">
+              {/* Napredak (telefon): četiri crte, popunjene do trenutnog koraka */}
+              <div aria-hidden="true" className="fx-process-progress lg:hidden mb-4 flex gap-1.5">
+                {steps.map((step, i) => (
+                  <span
+                    key={step.title}
+                    className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i <= active ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                  />
+                ))}
+              </div>
+
+              {/* Kartice stoje jedna preko druge; vidi se samo trenutna */}
+              <ol className="fx-process-steps grid">
+                {steps.map((step, i) => {
+                  const state = i < active ? 'past' : i === active ? 'current' : 'future';
+                  const isCurrent = listMode || state === 'current';
+                  const next = steps[i + 1];
+                  return (
+                    <li
+                      key={step.title}
+                      data-state={state}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className="fx-step [grid-area:1/1] flex flex-col rounded-2xl border border-slate-200 bg-white p-5 md:p-10 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_24px_48px_-24px_rgba(15,23,42,0.22)]"
+                    >
+                      <span className="flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-indigo-600 text-base md:text-lg font-semibold tabular-nums text-white">
+                        {i + 1}
+                      </span>
+                      <h3 className="mt-4 md:mt-8 font-sans text-2xl md:text-3xl font-bold leading-tight tracking-[-0.02em] text-slate-900">
+                        {step.title}
+                      </h3>
+                      <p className="mt-2 md:mt-4 text-base md:text-xl leading-relaxed text-slate-600 text-pretty max-w-[52ch]">
+                        {step.text}
+                      </p>
+
+                      <div className={`mt-auto pt-5 md:pt-10 ${next ? 'fx-process-next' : ''}`}>
+                        <div className="border-t border-slate-100 pt-4 md:pt-6">
+                          {next ? (
+                            <button
+                              type="button"
+                              tabIndex={isCurrent ? 0 : -1}
+                              onClick={() => goTo(i + 1)}
+                              className={`group -my-3 inline-flex min-h-[44px] items-center gap-2 rounded text-sm md:text-base font-medium text-slate-500 transition-colors hover:text-indigo-700 ${FOCUS}`}
+                            >
+                              {sr ? 'Sledeće:' : 'Next:'}
+                              <span className="font-semibold text-slate-900 group-hover:text-indigo-700">{next.title}</span>
+                              <ChevronDown className="h-4 w-4 flex-shrink-0 transition-transform duration-200 ease-out group-hover:translate-y-0.5" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              tabIndex={isCurrent ? 0 : -1}
+                              onClick={onBook}
+                              className={`${BTN.primary} w-full sm:w-auto`}
+                            >
+                              {sr ? 'Zakažite besplatan poziv' : 'Book a free call'}
+                              <ArrowRight className={ARROW} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </div>
+        </div>
+        <div ref={spacerRef} aria-hidden="true" className="fx-process-spacer" />
+      </div>
+    </section>
+  );
 }
 
 export function IzradaSajtaDetaljiPage() {
   const { language } = useLanguage();
+  const sr = language === 'sr';
   const navigate = useNavigate();
-  const [isVisible, setIsVisible] = useState(false);
 
   /* Portfolio na desktopu: prvo 6 kartica, pa po 3 na klik. */
   const [visibleCards, setVisibleCards] = useState(6);
 
-  const carouselRef = useRef<HTMLDivElement>(null);
+  /* Otkrivanje sekcija; nove kartice posle "Prikažite još" ulaze istim pokretom. */
+  useScrollReveal([visibleCards, language]);
 
-  /* Case-study carousel — beskonačan scroll (3 kopije seta) */
+  /* Portfolio na telefonu: dva reda kartica koja se prevlače. Traka ispod
+     pokazuje koliki deo se vidi i gde ste; strelice skaču za jedan ekran. */
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const carouselThumbRef = useRef<HTMLSpanElement>(null);
+  const [carouselEdge, setCarouselEdge] = useState({ start: true, end: false });
+
   useEffect(() => {
     const el = carouselRef.current;
-    if (!el) return;
-    const setWidth = el.scrollWidth / 3;
-    el.scrollLeft = setWidth;
+    const thumb = carouselThumbRef.current;
+    if (!el || !thumb) return;
+    let raf = 0;
+    const sync = () => {
+      raf = 0;
+      const max = el.scrollWidth - el.clientWidth;
+      const ratio = el.scrollWidth > 0 ? Math.min(1, el.clientWidth / el.scrollWidth) : 1;
+      const p = max > 0 ? el.scrollLeft / max : 0;
+      thumb.style.width = `${ratio * 100}%`;
+      thumb.style.transform = `translateX(${p * (1 / ratio - 1) * 100}%)`;
+      const start = el.scrollLeft < 4;
+      const end = el.scrollLeft > max - 4;
+      setCarouselEdge((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+    sync();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
-  const handleCarouselScroll = () => {
+  const scrollCarousel = (dir: 1 | -1) => {
     const el = carouselRef.current;
     if (!el) return;
-    const setWidth = el.scrollWidth / 3;
-    if (el.scrollLeft < setWidth * 0.15) {
-      el.scrollLeft += setWidth;
-    } else if (el.scrollLeft > setWidth * 2 - setWidth * 0.15) {
-      el.scrollLeft -= setWidth;
-    }
+    el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' });
   };
 
-  /* Vimeo SDK više ne učitavamo ovde — ClipPlayer ga povlači sam, tek kad
+  /* Vimeo SDK više ne učitavamo ovde: ClipPlayer ga povlači sam, tek kad
      player uđe u vidno polje. */
 
-  /* Meta Pixel vozi samo na ovoj stranici — ovde je odredište IG kampanja. */
+  /* Meta Pixel vozi samo na ovoj stranici, ovde je odredište IG kampanja. */
   useMetaPixel();
 
   /* Jednom po poseti. Klip se može pustiti ponovo, a termin promeniti preko
-     "Promeni termin" — bez ovoga isti posetilac je slao VideoStart i
+     "Promeni termin"; bez ovoga isti posetilac je slao VideoStart i
      InitiateCheckout onoliko puta koliko je kliknuo, pa je izgledao kao više
      zainteresovanih ljudi. InitiateCheckout je uz to cilj kampanje, pa je to
      naduvavalo baš brojku po kojoj Meta uči. */
@@ -124,65 +342,16 @@ export function IzradaSajtaDetaljiPage() {
     trackBookingStarted(slotAt);
   };
 
-  const [statsRef, statsInView] = useInView(0.3);
-  const c1 = useCountUp(50, 1200, statsInView);
-  const c2 = useCountUp(50, 1200, statsInView);
-  const c3 = useCountUp(100, 1400, statsInView);
-  const c4 = useCountUp(1, 800, statsInView);
-
-  const [caseRef, caseVisible] = useReveal();
-  const [metricsRef, metricsVisible] = useReveal();
-  const [teamRef, teamVisible] = useReveal();
-  const [ctaRef, ctaVisible] = useReveal();
-
-  /* ── Trailing cursor square ─────────────────────────────────── */
-  /* Samo za miš. Na telefonu kvadratić nema šta da prati, a rAF petlja bi se
-     svejedno vrtela na svakom frejmu i otimala budžet dodiru i videu. */
-  const finePointer = usePointerFine();
-  const trailRef = useRef<HTMLDivElement>(null);
-  const mouse = useRef({ x: -200, y: -200 });
-  const pos = useRef({ x: -200, y: -200 });
-  const rafId = useRef<number>(0);
-
-  useEffect(() => {
-    if (!finePointer) return;
-    const onMove = (e: MouseEvent) => {
-      mouse.current = { x: e.clientX, y: e.clientY };
-      if (trailRef.current) trailRef.current.style.opacity = '1';
-    };
-    const onLeave = () => {
-      if (trailRef.current) trailRef.current.style.opacity = '0';
-    };
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const animate = () => {
-      pos.current.x = lerp(pos.current.x, mouse.current.x, 0.07);
-      pos.current.y = lerp(pos.current.y, mouse.current.y, 0.07);
-      if (trailRef.current) {
-        trailRef.current.style.transform = `translate(${pos.current.x - 6}px, ${pos.current.y - 6}px)`;
-      }
-      rafId.current = requestAnimationFrame(animate);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseleave', onLeave);
-    rafId.current = requestAnimationFrame(animate);
-    return () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseleave', onLeave);
-      cancelAnimationFrame(rafId.current);
-    };
-  }, [finePointer]);
-  /* ──────────────────────────────────────────────────────────── */
-
   const [widgetOpen, setWidgetOpen] = useState(false);
-  const [widgetAutoOpened, setWidgetAutoOpened] = useState(false);
+  /* Widget se sam otvori jednom po poseti, kada posetilac stigne do kraja
+     stranice (završni poziv u kadru). Ako ga zatvori, više ne iskače. */
+  const widgetAutoOpenedRef = useRef(false);
   const [bubbleVisible, setBubbleVisible] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
-  /* Dan izabran u plutajućem widgetu — prosleđuje se kalendaru. */
+  /* Dan izabran u plutajućem widgetu, prosleđuje se kalendaru. */
   const [preselectWeekday, setPreselectWeekday] = useState<{ isoDow: number; nonce: number } | null>(null);
-  const [stickyBarVisible, setStickyBarVisible] = useState(false);
-  /* booking forma u viewportu — da plutajući widget ne prekriva formu na mobilnom */
+  /* booking forma u viewportu: da plutajući widget ne prekriva formu na mobilnom */
   const [bookingInView, setBookingInView] = useState(false);
-
 
   useEffect(() => {
     const isElementInViewport = (el: HTMLElement) => {
@@ -205,18 +374,15 @@ export function IzradaSajtaDetaljiPage() {
         setBubbleVisible(true);
       }
 
-      if (!widgetAutoOpened && scrolled >= total * 0.72) {
-        setWidgetOpen(true);
-        setWidgetAutoOpened(true);
-      }
-
-      const heroEl = document.querySelector('section.pt-14') as HTMLElement | null;
       const bookingEl = document.getElementById('booking-form');
-      const inHero = heroEl ? isElementInViewport(heroEl) : false;
-      const inBooking = bookingEl ? isElementInViewport(bookingEl) : false;
-      /* sticky bar: samo kada su i hero i booking forma van ekrana */
-      setStickyBarVisible(!inHero && !inBooking && window.scrollY > 60);
-      setBookingInView(inBooking);
+      setBookingInView(bookingEl ? isElementInViewport(bookingEl) : false);
+
+      const ctaEl = document.getElementById('cta-final');
+      if (!widgetAutoOpenedRef.current && ctaEl && ctaEl.getBoundingClientRect().top < window.innerHeight * 0.5) {
+        widgetAutoOpenedRef.current = true;
+        setBubbleVisible(true);
+        setWidgetOpen(true);
+      }
     };
 
     const onScroll = () => {
@@ -228,14 +394,11 @@ export function IzradaSajtaDetaljiPage() {
       window.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [widgetAutoOpened, bubbleVisible]);
+  }, [bubbleVisible]);
 
-  const dayLabels = language === 'sr'
+  const dayLabels = sr
     ? ['PON', 'UTO', 'SRE', 'ČET', 'PET', 'SUB']
     : ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-
-  const revealClass = (v: boolean) =>
-    `transition-all duration-700 ease-out ${v ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`;
 
   /* Nekada je vodilo na /funnel; sada je forma na ovoj istoj stranici. */
   const goToBooking = () => {
@@ -260,7 +423,6 @@ export function IzradaSajtaDetaljiPage() {
     } else {
       window.scrollTo(0, 0);
     }
-    setTimeout(() => setIsVisible(true), 100);
   }, []);
 
   /* Termin je već upisan u Supabase; ovde samo šaljemo lead u HubSpot i
@@ -277,7 +439,7 @@ export function IzradaSajtaDetaljiPage() {
 
     /* Konverzija ide odavde, a ne sa /thank-you: pixel vozi samo na ovoj
        stranici, pa bi event poslat posle navigacije bio izgubljen.
-       Advanced Matching prvo — hešovani podaci vežu konverziju za osobu koja
+       Advanced Matching prvo: hešovani podaci vežu konverziju za osobu koja
        je videla reklamu; await je bezbedan jer nije unutar korisnikovog gesta. */
     await pixelAdvancedMatch({ email, phone, firstName, lastName });
     trackBookingCompleted(slotAt, { email, phone, firstName, lastName });
@@ -286,7 +448,7 @@ export function IzradaSajtaDetaljiPage() {
       await submitFunnelForm({ name: fullName, email, phone, termin: formatBookingSlot(slotAt), source: 'izrada-sajta-detalji' });
       trackCTAClick('Booking Form Submit', 'izrada_sajta_detalji_form', language);
     } catch (error) {
-      /* Rezervacija je sačuvana i bez HubSpot-a — ne prekidamo korisnika. */
+      /* Rezervacija je sačuvana i bez HubSpot-a, ne prekidamo korisnika. */
       trackFormError('funnel_booking', language, String(error));
     }
     setTimeout(() => {
@@ -294,751 +456,672 @@ export function IzradaSajtaDetaljiPage() {
     }, 2500);
   };
 
-  return (
-    <div className="min-h-screen bg-gray-950 overflow-x-hidden relative">
-      {/* ── Trailing cursor square (samo miš) ──────────────────── */}
-      {finePointer && (
-        <div
-          ref={trailRef}
-          className="fixed top-0 left-0 z-[99999] pointer-events-none opacity-0 transition-opacity duration-200"
-          style={{ willChange: 'transform' }}
-        >
-          <div className="w-2 h-2 bg-pink-500 shadow-[0_0_6px_rgba(236,72,153,0.8)]" />
-        </div>
-      )}
-      {/* ──────────────────────────────────────────────────────── */}
-      <div className="fixed top-0 left-0 right-0 h-[95vh] max-h-[1200px] pointer-events-none z-0">
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'radial-gradient(circle at 50% -60%, rgba(236, 72, 153, 0.35), rgba(236, 72, 153, 0.15) 40%, rgba(0, 0, 0, 0) 70%)'
-          }}
-        />
-        {/* Četiri fixed kruga sa blur-om preko 120px su na telefonu skup filter
-            koji se prekoračuje na svakom frejmu skrola. Radijalni gradijent
-            iznad nosi isti sjaj bez filtera, pa mobilni dobija samo jedan
-            (blaži) krug, a desktop ostaje nepromenjen. */}
-        <div className="absolute -top-[500px] left-1/2 -translate-x-1/2 w-[1600px] h-[1200px] bg-pink-600/25 rounded-full blur-[70px] md:blur-[150px]" />
-        <div className="hidden md:block absolute -top-[200px] left-1/2 -translate-x-1/2 w-[1000px] h-[800px] bg-pink-600/15 rounded-full blur-[130px]" />
-        <div className="hidden md:block absolute top-1/4 -left-40 w-[700px] h-[700px] bg-pink-700/12 rounded-full blur-[120px]" />
-        <div className="hidden md:block absolute top-1/3 -right-40 w-[700px] h-[700px] bg-pink-700/12 rounded-full blur-[120px]" />
-      </div>
+  /* Odvojeno zaglavlje sekcije: naslov levo, uvod desno na širem ekranu. */
+  const sectionHeader = (title: string, lead: string) => (
+    <div className="grid md:grid-cols-12 gap-3 md:gap-12 items-end">
+      <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900 md:col-span-7`}>
+        <Words text={title} />
+      </h2>
+      <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 md:col-span-5 max-w-[60ch]`}>
+        {lead}
+      </p>
+    </div>
+  );
 
+  /* overflow-x-clip, ne hidden: hidden pravi kontejner za skrol i gasi
+     sticky u sekciji procesa. */
+  return (
+    <div className="fx-page min-h-screen bg-white text-slate-900 overflow-x-clip relative selection:bg-indigo-100 selection:text-indigo-900">
       <SEOHelmet
-        title={language === 'sr'
-          ? 'AiSajt Tim i Proces Rada | Šta ti donosi dobar sajt? | AiSajt'
-          : 'AiSajt Team and How We Work | What a Good Site Brings You | AiSajt'
+        title={sr
+          ? 'Softver po meri za firme | AiSajt tim i proces rada'
+          : 'Custom Software for Businesses | AiSajt Team and Process'
         }
-        description={language === 'sr'
-          ? 'Upoznaj AiSajt tim i naš proces rada. Pogledaj kako dobar sajt donosi nove klijente i jaču online prisutnost. Video i detalji od AiSajt tima.'
-          : 'Meet the AiSajt team and how we work. See how a good site brings new clients and stronger online presence. Video and details from AiSajt.'
+        description={sr
+          ? 'Softver po meri i digitalizacija poslovanja za male i srednje firme. Pogledajte video, naše projekte i zakažite besplatan poziv sa AiSajt timom.'
+          : 'Custom software and business digitalization for small and medium companies. Watch the video, see our projects and book a free call with the AiSajt team.'
         }
-        keywords={language === 'sr'
-          ? 'aisajt tim, proces izrade sajta, dobar sajt, web sajt'
-          : 'aisajt team, website development process, good website'
+        keywords={sr
+          ? 'softver po meri, digitalizacija poslovanja, izrada softvera, aisajt tim'
+          : 'custom software, business digitalization, software development, aisajt team'
         }
         canonicalUrl="https://aisajt.com/izrada-sajta-detalji"
       />
 
       <Toaster position="top-center" />
 
-      <main id="main-content" className="relative z-10">
-        <div className="fixed top-5 left-4 right-4 md:left-auto md:right-6 z-50 flex items-center justify-between md:justify-end gap-2">
-          <button
-            onClick={() => navigate('/')}
-            className="px-4 py-2 md:px-5 md:py-2.5 border border-pink-500/30 bg-gray-950/80 backdrop-blur-md text-pink-300 text-xs md:text-sm font-semibold tracking-wide rounded-full hover:bg-pink-600/20 hover:text-white hover:border-pink-400 transition-all duration-300 flex items-center gap-1.5 md:gap-2 shadow-[0_0_16px_rgba(236,72,153,0.15)]"
-          >
-            {language === 'sr' ? 'Početna' : 'Home'}
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={goToBooking}
-            className="hidden md:flex px-4 py-2 md:px-5 md:py-2.5 border border-pink-500/30 bg-gray-950/80 backdrop-blur-md text-pink-300 text-xs md:text-sm font-semibold tracking-wide rounded-full hover:bg-pink-600/20 hover:text-white hover:border-pink-400 transition-all duration-300 flex items-center gap-1.5 md:gap-2 shadow-[0_0_16px_rgba(236,72,153,0.15)]"
-          >
-            {language === 'sr' ? 'Zakaži poziv' : 'Book a call'}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      <FunnelHeader onBook={goToBooking} />
 
-        {/* Hero – naslov: Izrada Sajta Beograd, Srbija – Šta ti donosi dobar sajt? */}
-        <section className="pt-14 pb-6 md:pt-16 md:pb-14 relative overflow-hidden">
-          <div className="container mx-auto px-4 relative z-10 w-full">
-            <div className="max-w-4xl lg:max-w-[57.6rem] mx-auto text-center">
-              <div className={`mb-3 md:mb-8 transform transition-all duration-500 ${isVisible ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0'}`}>
-                <div className="flex justify-center">
-                  <img
-                    src="/images/aisajt_providno-removebg-preview.png" width={500} height={180}
-                    alt="AiSajt Logo"
-                    className="h-8 md:h-10 w-auto opacity-85" loading="lazy" />
-                </div>
-              </div>
+      <main id="main-content">
+        {/* Hero: obećanje, video, akcija */}
+        <section id="hero" className="pt-24 pb-14 md:pt-40 md:pb-28">
+          <div className={`${CONTAINER} text-center`}>
+            {/* Sekvenca: naslov reč po reč, uvod, video se otvara, akcija, dokaz */}
+            <h1 className={`${TYPE.display} fx-hero--words max-w-4xl mx-auto`}>
+              <Words text={sr ? 'Softver po meri koji sređuje vaše poslovanje' : 'Custom software that brings order to your business'} />
+            </h1>
+            <p className={`${TYPE.lead} fx-hero fx-hero--rise text-slate-600 mt-4 md:mt-6 max-w-2xl mx-auto`} style={vars({ '--fx-delay': '260ms' })}>
+              {sr
+                ? 'Porudžbine, evidencija i procesi na jednom mestu, umesto papira, poruka i Excel tabela.'
+                : 'Orders, records and processes in one place, instead of paper, messages and spreadsheets.'}
+            </p>
 
-              <div className={`transform transition-all duration-700 delay-200 ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'}`}>
-                <div className="flex flex-row items-center justify-center gap-2 md:gap-3 flex-wrap mb-3 md:mb-6">
-                  <img src="/images/ljudi.webp" width={1200} height={140} alt="" className="h-6 w-auto rounded-full object-cover flex-shrink-0 md:h-8" loading="lazy" />
-                  <span className="text-gray-400 text-[11px] md:text-sm font-medium text-left md:text-center leading-tight">
-                    {language === 'sr' ? (
-                      <>Pridruži se preko 50+<br className="md:hidden" /> zadovoljnih klijenata</>
-                    ) : (
-                      <>Join 50+ satisfied<br className="md:hidden" /> clients</>
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              <div className={`transform transition-all duration-1000 delay-300 ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'}`}>
-                <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-bold text-white leading-tight mb-2 md:mb-5">
-                  {language === 'sr' ? (
-                    <>
-                      AiSajt Tim i Proces Rada
-                      <span className="block mt-1 md:mt-2 text-pink-300">Sta Ti Donosi Dobar Websajt?</span>
-                    </>
-                  ) : (
-                    <>
-                      AiSajt Team and How We Work
-                      <span className="block mt-1 md:mt-2 text-pink-300">What Does A Good Website Bring You?</span>
-                    </>
-                  )}
-                </h1>
-              </div>
-
-              <div className={`transform transition-all duration-1000 delay-500 ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'}`}>
-                <p className="text-sm md:text-lg text-gray-400 leading-relaxed max-w-2xl mx-auto mb-4 md:mb-8">
-                  {language === 'sr'
-                    ? 'Pogledaj šta možeš da dobiješ od sajta koji ima dokazani sistem privlačenja klijenata.'
-                    : 'See what you can get from a website with a proven system for attracting clients.'
-                  }
-                </p>
-              </div>
-
-              <div className={`transform transition-all duration-1000 delay-700 ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'}`}>
-                <div className="relative rounded-lg md:rounded-xl overflow-hidden shadow-2xl border border-pink-500/20 bg-gradient-to-br from-gray-900 to-gray-800 max-w-3xl lg:max-w-[57.6rem] mx-auto">
-                  <div className="bg-gradient-to-r from-pink-600 to-pink-700 text-white py-1.5 md:py-2 px-4 md:px-6 text-center">
-                    <p className="font-semibold text-xs md:text-sm flex items-center justify-center gap-2">
-                      <Play className="w-3 h-3 md:w-3.5 md:h-3.5" />
-                      {language === 'sr' ? 'Klikni Play Da Naučiš Više' : 'Click Play to Learn More'}
-                    </p>
-                  </div>
-                  {/* Loop se vrti sa našeg domena, pun klip stiže sa Vimea na klik. */}
-                  <ClipPlayer
-                    vimeoId="1222709692"
-                    fullSrcMobile="/videos/izrada-sajta-full.mp4"
-                    loopSrc="/videos/izrada-sajta-loop.mp4"
-                    poster="/videos/izrada-sajta-poster.webp"
-                    title="AiSajt — izrada sajta, ceo razgovor"
-                    headline={language === 'sr' ? 'Pusti ceo video' : 'Play full video'}
-                    subline={
-                      language === 'sr' ? 'Sa zvukom, od početka' : 'With sound, from the start'
-                    }
-                    accentButton="bg-pink-600/90 text-white group-hover:bg-pink-500"
-                    accentBadge="bg-black/60 border-white/10"
-                    trackAs="hero-glavni-klip"
-                    onPlay={handleVideoStart}
-                    onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
-                    onWatchSeconds={(sec) => trackVideoWatchSeconds('hero-glavni-klip', sec)}
-                  />
-                </div>
-              </div>
-              <div className={`mt-6 flex justify-center transform transition-all duration-1000 delay-700 ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'}`}>
-                <button
-                  type="button"
-                  onClick={goToBooking}
-                  className="inline-flex items-center gap-2 px-8 py-4 bg-pink-500 hover:bg-pink-600 text-white font-bold uppercase text-sm tracking-wide rounded-lg transition-colors shadow-[0_4px_14px_0_rgba(0,0,0,0.1),0_0_48px_rgba(236,72,153,0.65)]"
-                >
-                  {language === 'sr' ? 'Zakaži poziv' : 'Book a call'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+            <div className="relative mt-8 md:mt-14 max-w-5xl mx-auto">
+              {/* Senka je poseban sloj: maska okvira bi je odsekla dok se otvara. */}
+              <div
+                aria-hidden="true"
+                className="fx-hero fx-hero--fade absolute inset-0 rounded-2xl shadow-[0_32px_64px_-32px_rgba(15,23,42,0.45)]"
+                style={vars({ '--fx-delay': '760ms' })}
+              />
+              <div
+                className="fx-hero fx-hero--open relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
+                style={vars({ '--fx-delay': '400ms' })}
+              >
+                {/* Loop se vrti sa našeg domena, pun klip stiže sa Vimea na klik. */}
+                <ClipPlayer
+                  vimeoId="1222709692"
+                  fullSrcMobile="/videos/izrada-sajta-full.mp4"
+                  loopSrc="/videos/izrada-sajta-loop.mp4"
+                  poster="/videos/izrada-sajta-poster.webp"
+                  title={sr ? 'AiSajt, razgovor sa timom' : 'AiSajt, a conversation with the team'}
+                  headline={sr ? 'Pustite ceo video' : 'Play the full video'}
+                  subline={sr ? 'Sa zvukom, od početka' : 'With sound, from the start'}
+                  accentButton="bg-indigo-600 text-white group-hover:bg-indigo-500"
+                  accentBadge="bg-slate-900/70 border-white/15"
+                  trackAs="hero-glavni-klip"
+                  onPlay={handleVideoStart}
+                  onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
+                  onWatchSeconds={(sec) => trackVideoWatchSeconds('hero-glavni-klip', sec)}
+                />
               </div>
             </div>
+
+            {/* Akcija je čitljiva od prvog iscrtavanja: samo se blago podiže. */}
+            <div
+              className="fx-hero fx-hero--lift mt-8 md:mt-10 mx-auto max-w-sm sm:max-w-none flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3"
+              style={vars({ '--fx-delay': '200ms' })}
+            >
+              <button type="button" onClick={goToBooking} className={`${BTN.primary} w-full sm:w-auto`}>
+                {sr ? 'Zakažite besplatan poziv' : 'Book a free call'}
+                <ArrowRight className={ARROW} aria-hidden="true" />
+              </button>
+              <PhoneLink placement="izrada_sajta_detalji_hero" />
+            </div>
+
+            <p
+              className={`${TYPE.small} fx-hero fx-hero--fade mt-5 md:mt-8`}
+              style={vars({ '--fx-delay': '900ms' })}
+            >
+              {sr ? 'Preko 50 isporučenih projekata u Srbiji i inostranstvu' : '50+ projects delivered in Serbia and abroad'}
+            </p>
           </div>
         </section>
 
-        {/* Booking Section — forma preneta sa /funnel, u pink temi */}
-        <section id="booking-form" className="pt-8 md:pt-16 pb-10 md:pb-24 relative overflow-hidden z-20 scroll-mt-20">
-          {/* Ambient glow */}
-          <div className="absolute inset-0 pointer-events-none">
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-pink-600/20 rounded-full blur-[100px]" />
-          </div>
+        {/* Zakazivanje: forma preneta sa /funnel */}
+        <section id="booking-form" className={`${SECTION} bg-slate-50 border-y border-slate-200`}>
+          <div className={`${CONTAINER} grid grid-cols-1 lg:grid-cols-12 gap-x-16 gap-y-8 md:gap-y-10`}>
+            {/* grid-cols-1 je minmax(0,1fr): bez toga red dana u kalendaru (širi od
+                ekrana) razvuče kolonu i stranica na telefonu beži udesno. */}
+            <div className="lg:col-span-5">
+              <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
+                <Words text={sr ? 'Zakažite besplatan poziv sa našim timom' : 'Book a free call with our team'} />
+              </h2>
+              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 mt-3 md:mt-5`}>
+                {sr
+                  ? 'Izaberite termin, a mi vas zovemo tačno tada. Besplatno i bez obaveza.'
+                  : 'Pick a time and we call you right then. Free, with no obligation.'}
+              </p>
+            </div>
 
-          <div className="container mx-auto px-4 relative z-10">
-            <div className="max-w-xl mx-auto">
-
-              {/* Header */}
-              <div className="text-center mb-4 md:mb-6">
-                <span className="inline-block bg-pink-500/20 border border-pink-500/40 text-pink-300 text-[10px] md:text-xs font-semibold tracking-widest uppercase px-3 py-1 md:px-4 md:py-1.5 rounded-full mb-3 md:mb-4">
-                  {language === 'sr' ? '🎯 Besplatna konsultacija' : '🎯 Free consultation'}
-                </span>
-                <h2 className="text-2xl md:text-4xl font-bold text-white tracking-tight mb-2 md:mb-3">
-                  {language === 'sr' ? (
-                    <>Zakaži Poziv <span className="text-pink-400">Odmah</span></>
-                  ) : (
-                    <>Book a Call <span className="text-pink-400">Now</span></>
-                  )}
-                </h2>
-                <p className="text-gray-400 text-xs md:text-base max-w-md mx-auto">
-                  {language === 'sr'
-                    ? 'Izaberi termin koji ti odgovara. Poziv je besplatan i bez obaveze.'
-                    : 'Book a 1-on-1 call and see how we can help. Completely free.'
-                  }
-                </p>
-              </div>
-
-              {/* Card */}
-              <div className="relative rounded-2xl overflow-hidden shadow-2xl">
-                {/* Gradient border effect */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-pink-500 via-pink-600 to-rose-600 p-[2px]">
-                  <div className="absolute inset-0 rounded-2xl bg-gray-900" />
+            <div
+              data-reveal="slide"
+              className="lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2"
+            >
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 md:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_16px_40px_-20px_rgba(15,23,42,0.2)]">
+                <div className="mb-5 md:mb-6">
+                  <h3 className={TYPE.h3}>{sr ? 'Izaberite dan i vreme' : 'Choose a day and time'}</h3>
+                  <p className={`${TYPE.small} mt-1`}>
+                    {sr ? 'Po beogradskom vremenu.' : 'Belgrade time.'}
+                  </p>
                 </div>
-
-                <div className="relative z-10 bg-gray-900 p-4 sm:p-6 md:p-8">
-                  <BookingCalendar
-                    language={language}
-                    onBooked={handleBooked}
-                    preselectWeekday={preselectWeekday}
-                    source="izrada-sajta-detalji"
-                    onSlotPicked={handleSlotPicked}
-                  />
-                </div>
+                <BookingCalendar
+                  language={language}
+                  onBooked={handleBooked}
+                  preselectWeekday={preselectWeekday}
+                  accent="indigo"
+                  theme="light"
+                  source="izrada-sajta-detalji"
+                  onSlotPicked={handleSlotPicked}
+                />
               </div>
+            </div>
 
-              {/* Kontakt kartica – direktan poziv */}
+            <div className="lg:col-span-5">
+              <h3 data-reveal="rise" style={vars({ '--dl': '360ms' })} className={TYPE.h3}>{sr ? 'Šta dobijate na pozivu' : 'What you get on the call'}</h3>
+              <ul className="mt-4 md:mt-5 space-y-3">
+                {(sr
+                  ? [
+                      'Prolazimo kroz to kako vaša firma radi danas',
+                      'Pokazujemo šta ima smisla digitalizovati',
+                      'Dobijate iskren predlog sledećih koraka',
+                      'Bez pritiska i bez nametljive prodaje',
+                    ]
+                  : [
+                      'We go through how your business runs today',
+                      'We show you what makes sense to digitize',
+                      'You get an honest proposal for next steps',
+                      'No pressure and no hard sell',
+                    ]
+                ).map((item, i) => (
+                  <li key={item} data-reveal="rise" style={vars({ '--d': `${i * 80}ms`, '--dl': '440ms' })} className="flex items-start gap-3">
+                    <span className="mt-0.5 flex-shrink-0 w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                      <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                    <span className={TYPE.body}>{item}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Otkrivanje je na omotaču, da ne pregazi prelaz boje na hover. */}
+              <div data-reveal="rise" style={vars({ '--dl': '200ms' })} className="mt-6 md:mt-8">
               <a
                 href={`tel:${NAP.phone.tel}`}
-                /* trackPhoneClick već šalje Meta `Contact` (uz GA4) — drugi
+                /* trackPhoneClick već šalje Meta `Contact` (uz GA4); drugi
                    poziv je isti klik brojao dvaput. */
                 onClick={() => trackPhoneClick(NAP.phone.tel, 'izrada_sajta_detalji_booking', language)}
-                className="mt-3 md:mt-4 flex items-center gap-3 md:gap-4 px-4 py-3 md:px-5 md:py-4 rounded-xl border border-gray-800 bg-gray-900/60 md:hover:bg-gray-800/80 md:hover:border-pink-500/40 transition-colors duration-300 group touch-manipulation active:bg-gray-800/90"
-                style={{ WebkitTapHighlightColor: 'transparent' }}
+                className={`group flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 transition-colors duration-200 hover:border-slate-300 ${FOCUS}`}
               >
                 <img
                   src="/images/Strahinja izrada sajta.webp" width={800} height={800}
-                  alt="Strahinja Zekanovic"
-                  className="w-11 h-11 rounded-full object-cover object-top flex-shrink-0 ring-2 ring-pink-500/30" loading="lazy" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-gray-500 text-[11px] mb-1 uppercase tracking-wider">
-                    {language === 'sr' ? 'Kontaktirajte me odmah pozivom' : 'Contact me directly by call'}
-                  </p>
-                  <p className="text-white font-bold text-base tracking-wide group-hover:text-pink-300 transition-colors duration-200">
-                    Strahinja · {NAP.phone.local}
-                  </p>
-                </div>
-                <div className="flex-shrink-0 w-11 h-11 rounded-xl bg-pink-600 flex items-center justify-center shadow-[0_2px_12px_rgba(236,72,153,0.4)] group-hover:bg-pink-500 group-hover:shadow-[0_4px_18px_rgba(236,72,153,0.6)] transition-all duration-200 overflow-visible">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink: 0}}>
-                    <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.12 1.2a2 2 0 012-2.18h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 6.91a16 16 0 006.59 6.59l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
-                  </svg>
-                </div>
+                  alt="Strahinja Zekanović"
+                  className="w-12 h-12 rounded-full object-cover object-top flex-shrink-0" loading="lazy" />
+                <span className="flex-1 min-w-0">
+                  <span className={`block ${TYPE.small}`}>
+                    {sr ? 'Radije biste odmah razgovarali?' : 'Would you rather talk right away?'}
+                  </span>
+                  <span className="block text-base font-semibold text-slate-900">
+                    {sr ? `Pozovite Strahinju: ${NAP.phone.local}` : `Call Strahinja: ${NAP.phone.display}`}
+                  </span>
+                </span>
+                <span className="flex-shrink-0 w-10 h-10 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center transition-colors duration-200 group-hover:bg-indigo-600 group-hover:text-white">
+                  <Phone className="w-4 h-4" aria-hidden="true" />
+                </span>
               </a>
-
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Portfolio — jedino mesto na sajtu; kartice otvaraju /portfolio/:slug case study */}
-        <section id="case-study" ref={caseRef as React.RefObject<HTMLElement>} className="py-16 md:py-24 relative overflow-hidden z-10 bg-black">
-          <div className={`container mx-auto px-4 relative z-10 ${revealClass(caseVisible)}`}>
-            <div className="max-w-6xl mx-auto">
-              <div className="flex items-start gap-3 mb-4">
-                <div className="w-2 h-8 rounded-full bg-pink-500 flex-shrink-0 mt-1" />
-                <div>
-                  <h2 className="text-3xl md:text-4xl font-bold text-white tracking-tight">
-                    {language === 'sr' ? (
-                      <>Stvarni rezultati <span className="text-pink-300">od stvarnih klijenata.</span></>
-                    ) : (
-                      <>Real results <span className="text-pink-300">from real clients.</span></>
-                    )}
-                  </h2>
-                  <p className="text-gray-400 mt-3 text-base md:text-lg max-w-2xl">
-                    {language === 'sr'
-                      ? 'Pogledaj kako su naši klijenti dobili moderan sajt, više poseta i jasnu online prisutnost.'
-                      : 'See how our clients got a modern site, more traffic, and a clear online presence.'
-                    }
-                  </p>
-                </div>
-              </div>
+        {/* Softver: tri najnovija projekta kao veliki prozori, naizmenično levo
+            i desno. Svaki vodi na svoju stranicu /softver/:slug. */}
+        <section id="softver" className={SECTION}>
+          <div className={CONTAINER}>
+            {sectionHeader(
+              sr ? 'Softver koji već radi u firmama' : 'Software already at work in real businesses',
+              sr
+                ? 'Najnoviji projekti: od poslastičarnice i prodavnice do knjigovodstvene agencije.'
+                : 'Our latest projects: from a pastry shop and a retail store to an accounting firm.'
+            )}
 
-              {/* Kartice – na mobilnom horizontalni scroll carousel, na desktopu grid */}
-              {(() => {
-                /* Logotipi postoje samo za deo klijenata — kartica se lepo
-                   prikazuje i bez njega. */
-                const logos: Record<string, string> = {
-                  'prestige-gradnja': '/images/logop.png',
-                  'custom-rc-parts': '/images/logo.png',
-                  'kralj-residence': '/images/Beli logo2.webp',
-                  'bn-autofolije': '/images/logobn.webp',
-                  'komotraks': '/images/komotraks-logotip.png',
-                  'bora-company': '/images/boralogo.webp',
-                  'in-stan': '/images/logoin.png',
-                };
-                const lightLogo = new Set(['custom-rc-parts', 'bora-company', 'in-stan']);
-
-                type Card = {
-                  key: string;
-                  to?: string;
-                  href?: string;
-                  logo?: string;
-                  lightLogo?: boolean;
-                  siteImg: string;
-                  title: string;
-                  tag: string;
-                  headline: string;
-                  text: string;
-                };
-
-                /* Case studies — svaki otvara svoju /portfolio/:slug stranicu */
-                const cards: Card[] = portfolioProjects.map((p) => ({
-                  key: p.slug,
-                  to: `/portfolio/${p.slug}`,
-                  logo: logos[p.slug],
-                  lightLogo: lightLogo.has(p.slug),
-                  siteImg: p.image,
-                  title: p.title,
-                  tag: p.clientIndustry[language],
-                  headline: p.description[language],
-                  text: p.tags[language].join(' · '),
-                }));
-
-                /* Klijenti bez zasebne case-study stranice — vode na živi sajt */
-                const externalOnly: Card[] = [
-                  { key: 'poklon', href: 'https://pokloniportret.rs/', logo: '/images/poklonilogo.webp', siteImg: '/images/poklon.webp', title: 'Pokloni Portret', tag: language === 'sr' ? 'Personalizovani pokloni' : 'Personalized gifts', headline: language === 'sr' ? 'Portreti po narudžbini — galerija i porudžbine' : 'Custom portraits — gallery and orders', text: language === 'sr' ? 'Umetnički brend na webu. Lako naručivanje i pregled radova.' : 'Art brand online. Easy ordering and portfolio view.' },
-                  { key: 'loki', href: 'https://lokin4.rs/', logo: '/images/lokilo.png', siteImg: '/images/loki.webp', title: 'Loki N-4', tag: language === 'sr' ? 'Betonski elementi' : 'Concrete elements', headline: language === 'sr' ? 'Prepoznatljiv brend na webu — identitet i poruka' : 'Recognizable brand online — identity and message', text: language === 'sr' ? 'Jedinstven vizuelni identitet i jasna komunikacija.' : 'Unique visual identity and clear communication.' },
-                  { key: 'lako', href: 'https://lakosistem.rs/', logo: '/images/logolak.webp', lightLogo: true, siteImg: '/images/lako.webp', title: 'Lako Sistem', tag: language === 'sr' ? 'Papirna galanterija' : 'Paper goods', headline: language === 'sr' ? 'Moderan prezentacioni web sajt — preglednost i autoritet' : 'Modern presentation website — clarity and authority', text: language === 'sr' ? 'Sajt prilagođen potrebama klijenta. Zadovoljstvo i rezultati.' : 'Site tailored to client needs. Satisfaction and results.' },
-                  { key: 'jastuci', href: 'https://vazdusnijastuci.rs/', logo: '/images/logo2.png', siteImg: '/images/jastuci.webp', title: 'Vazdušni jastuci', tag: language === 'sr' ? 'Auto delovi' : 'Auto parts', headline: language === 'sr' ? 'Sajt za auto delove — katalog i upiti' : 'Site for auto parts — catalog and inquiries', text: language === 'sr' ? 'Pregledan katalog i kontakt forma. Više upita sa sajta.' : 'Clear catalog and contact form. More inquiries from site.' },
-                ];
-
-                const allCards = [...cards, ...externalOnly];
-
-                const cardInner = (card: Card) => (
-                  <div className="p-5 md:p-6 flex flex-col flex-1 min-h-0">
-                    <div className="flex-1 flex flex-col min-h-0">
-                      <div className="flex gap-0.5 mb-3">
-                        {[1, 2, 3, 4, 5].map((i) => (
-                          <Star key={i} className="w-4 h-4 text-pink-400 fill-pink-400" />
-                        ))}
-                      </div>
-                      <h3 className="text-pink-300 font-bold text-sm md:text-base mb-3 leading-snug">
-                        {card.headline}
-                      </h3>
-                      {card.logo ? (
-                        <div className={`aspect-video rounded-lg border mb-4 overflow-hidden relative flex items-center justify-center p-6 md:p-8 ${card.lightLogo ? 'bg-white border-gray-300' : 'bg-gray-800 border-gray-700'}`}>
-                          <img src={card.logo} alt={`${card.title} logo`} className="max-w-full max-h-full w-auto h-auto object-contain transition-transform duration-500 ease-out group-hover:scale-105" loading="lazy" />
+            <div className="mt-10 md:mt-20 space-y-16 md:space-y-20 lg:space-y-36">
+              {softwareProjects.map((project, i) => {
+                const flip = i % 2 === 1;
+                const to = `/softver/${project.slug}`;
+                const track = () => trackCTAClick(`Softver: ${project.name}`, 'izrada_sajta_detalji_softver', language);
+                return (
+                  <article key={project.slug} className="grid grid-cols-1 lg:grid-cols-12 gap-y-7 md:gap-y-10 lg:gap-x-14 items-center">
+                    {/* Prozor aplikacije; manji snimak preko ugla, na strani teksta */}
+                    <div
+                      data-reveal="window"
+                      style={vars({ '--dx': flip ? '-32px' : '32px' })}
+                      className={`relative lg:col-span-7 ${flip ? 'lg:order-2 xl:-mr-16' : 'xl:-ml-16'}`}
+                    >
+                      <Link
+                        to={to}
+                        tabIndex={-1}
+                        onClick={track}
+                        className="block rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_32px_64px_-28px_rgba(15,23,42,0.35)] transition-shadow duration-300 ease-out hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_40px_80px_-28px_rgba(15,23,42,0.45)]"
+                      >
+                        <div className="flex items-center gap-3 px-4 h-10 border-b border-slate-200 bg-slate-50" aria-hidden="true">
+                          <span className="flex gap-1.5 flex-shrink-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300/70" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300/70" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300/70" />
+                          </span>
+                          <span className="flex-1 min-w-0 truncate text-center text-xs font-medium text-slate-500">{project.name}</span>
+                          <span className="w-[42px] flex-shrink-0" />
                         </div>
-                      ) : (
-                        <div className="aspect-video rounded-lg bg-gray-800 border border-gray-700 mb-4 overflow-hidden relative">
-                          <img src={card.siteImg} alt={card.title} className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" loading="lazy" />
+                        {/* Na telefonu ceo ekran bi bio sitan: prikazujemo gornji levi
+                            deo snimka, krupnije, pa se tekst u aplikaciji čita. */}
+                        <div className="fx-shot bg-slate-100 aspect-[4/3] md:aspect-auto">
+                          <img
+                            src={project.cover.src}
+                            width={project.cover.width}
+                            height={project.cover.height}
+                            alt={project.cover.alt[language]}
+                            className="block w-full h-full md:h-auto object-cover object-left-top"
+                            loading="lazy"
+                          />
+                        </div>
+                      </Link>
+                      {project.detail && (
+                        <div className={`fx-detail hidden lg:block absolute -bottom-10 w-[34%] xl:w-[38%] ${flip ? '-left-6' : '-right-6'}`}>
+                          <div className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-[0_2px_4px_rgba(15,23,42,0.06),0_28px_56px_-20px_rgba(15,23,42,0.4)]">
+                            <img
+                              src={project.detail.src}
+                              width={project.detail.width}
+                              height={project.detail.height}
+                              alt={project.detail.alt[language]}
+                              className="block w-full h-auto"
+                              loading="lazy"
+                            />
+                          </div>
                         </div>
                       )}
-                      <p className="text-gray-400 text-sm leading-relaxed mb-4">
-                        {card.text}
+                    </div>
+
+                    {/* Za koga, šta rešava, tri funkcije, dva broja */}
+                    <div className={`lg:col-span-5 ${flip ? 'lg:order-1' : ''}`}>
+                      <h3 data-reveal="rise" className="font-sans text-3xl md:text-4xl font-bold leading-tight tracking-[-0.02em] text-slate-900">
+                        {project.name}
+                      </h3>
+                      <p data-reveal="rise" style={vars({ '--d': '80ms' })} className={`${TYPE.small} mt-2`}>
+                        {project.client[language]}
                       </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 mt-auto flex-shrink-0">
-                      <div className="min-w-0">
-                        <p className="text-white font-medium text-sm truncate">{card.title}</p>
-                        <p className="text-gray-500 text-xs truncate">{card.tag}</p>
-                      </div>
-                      <span className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-pink-600/20 border border-pink-500/30 text-pink-300 text-xs font-semibold whitespace-nowrap transition-colors duration-200 md:group-hover:bg-pink-600 md:group-hover:text-white md:group-hover:border-pink-500 flex-shrink-0">
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>
-                          {card.to
-                            ? (language === 'sr' ? 'Pogledaj projekat' : 'View project')
-                            : (language === 'sr' ? 'Poseti sajt' : 'Visit site')}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                );
-
-                const cardClass = "group rounded-2xl border border-gray-700/60 bg-gray-900/60 backdrop-blur-sm overflow-hidden shadow-xl flex flex-col h-full transition-colors duration-300 ease-out md:hover:border-pink-500/50 md:hover:shadow-pink-500/10 md:hover:shadow-2xl";
-
-                const cardEl = (card: Card, keySuffix = '') =>
-                  card.to ? (
-                    <Link key={card.key + keySuffix} to={card.to} className={cardClass}>
-                      {cardInner(card)}
-                    </Link>
-                  ) : (
-                    <a key={card.key + keySuffix} href={card.href} target="_blank" rel="noopener noreferrer" className={cardClass}>
-                      {cardInner(card)}
-                    </a>
-                  );
-
-                return (
-                  <>
-                    {/* Mobile: swipe carousel */}
-                    <div className="md:hidden mt-8 -mx-4">
-                      <div
-                        ref={carouselRef}
-                        onScroll={handleCarouselScroll}
-                        className="flex gap-4 overflow-x-auto px-4 pb-4 snap-x snap-mandatory"
-                        style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', msOverflowStyle: 'none' } as React.CSSProperties}
-                      >
-                        {[...allCards, ...allCards, ...allCards].map((card, idx) => (
-                          <div key={`${card.key}-${idx}`} className="snap-start flex-shrink-0 w-[82vw]">
-                            {cardEl(card, `-${idx}`)}
+                      <p data-reveal="rise" style={vars({ '--d': '160ms' })} className="mt-4 md:mt-5 text-lg md:text-xl leading-relaxed text-slate-700 text-pretty">
+                        {project.headline[language]}
+                      </p>
+                      {/* Na telefonu bez spiska funkcija: naslov, dva broja i link
+                          su dovoljni, a sve ostalo je na stranici projekta. */}
+                      <ul className="hidden md:block mt-6 space-y-3">
+                        {project.features[language].map((feature, k) => (
+                          <li key={feature} data-reveal="rise" style={vars({ '--d': `${240 + k * 80}ms` })} className="flex items-start gap-3">
+                            <span className="mt-0.5 flex-shrink-0 w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                              <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                            </span>
+                            <span className={TYPE.body}>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <dl data-reveal="rise" style={vars({ '--d': '520ms' })} className="mt-6 md:mt-8 pt-5 md:pt-6 border-t border-slate-200 grid grid-cols-2 gap-6">
+                        {project.stats.slice(0, 2).map((stat) => (
+                          <div key={stat.label.sr} className="flex flex-col-reverse justify-end">
+                            <dt className="mt-1 text-sm leading-snug text-slate-500">{stat.label[language]}</dt>
+                            <dd className="font-sans text-2xl font-bold tracking-[-0.01em] tabular-nums text-slate-900">{stat.value[language]}</dd>
                           </div>
                         ))}
+                      </dl>
+                      <div data-reveal="rise" style={vars({ '--d': '600ms' })} className="mt-6 md:mt-8">
+                        <Link to={to} onClick={track} className={`${BTN.secondary} w-full sm:w-auto`}>
+                          {sr ? 'Pogledajte projekat' : 'View the project'}
+                          <ArrowRight className={ARROW} aria-hidden="true" />
+                        </Link>
                       </div>
-                      <div className="flex justify-center mt-3">
-                        <span className="text-gray-600 text-[11px] tracking-wider uppercase">
-                          {language === 'sr' ? '← Prevuci za još →' : '← Swipe for more →'}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Portfolio sajtova; kartice otvaraju /portfolio/:slug case study. */}
+        <section id="case-study" className={`${SECTION} bg-slate-50 border-y border-slate-200`}>
+          <div className={CONTAINER}>
+            {sectionHeader(
+              sr ? 'Sajtovi za stvarne klijente' : 'Websites for real clients',
+              sr
+                ? 'Deo od preko 50 projekata, svaki rađen po meri klijenta.'
+                : 'A selection from 50+ projects, each built to fit the client.'
+            )}
+
+            {/* Kartice: na mobilnom horizontalni scroll carousel, na desktopu grid */}
+            {(() => {
+              type Card = {
+                key: string;
+                to?: string;
+                href?: string;
+                siteImg: string;
+                title: string;
+                industry: string;
+                description: string;
+                chips: string[];
+                domain: string;
+              };
+
+              const domainOf = (url: string) => {
+                try {
+                  return new URL(url).hostname.replace(/^www\./, '');
+                } catch {
+                  return '';
+                }
+              };
+
+              /* Case studies: svaki otvara svoju /portfolio/:slug stranicu */
+              const cards: Card[] = portfolioProjects.map((p) => ({
+                key: p.slug,
+                to: `/portfolio/${p.slug}`,
+                siteImg: p.image,
+                title: p.title,
+                industry: p.clientIndustry[language],
+                description: p.description[language],
+                chips: p.tags[language],
+                domain: domainOf(p.link),
+              }));
+
+              /* Klijenti bez zasebne case-study stranice: vode na živi sajt */
+              const externalOnly: Card[] = [
+                { key: 'poklon', href: 'https://pokloniportret.rs/', siteImg: '/images/poklon.webp', title: 'Pokloni Portret', industry: sr ? 'Personalizovani pokloni' : 'Personalized gifts', description: sr ? 'Portreti po narudžbini, sa galerijom radova i online porudžbinama.' : 'Custom portraits with a work gallery and online ordering.', chips: sr ? ['Web Sajt', 'Porudžbine'] : ['Website', 'Orders'], domain: 'pokloniportret.rs' },
+                { key: 'loki', href: 'https://lokin4.rs/', siteImg: '/images/loki.webp', title: 'Loki N-4', industry: sr ? 'Betonski elementi' : 'Concrete elements', description: sr ? 'Prepoznatljiv brend na webu, sa jasnim identitetom i porukom.' : 'A recognizable brand online, with a clear identity and message.', chips: sr ? ['Web Sajt', 'Brending'] : ['Website', 'Branding'], domain: 'lokin4.rs' },
+                { key: 'lako', href: 'https://lakosistem.rs/', siteImg: '/images/lako.webp', title: 'Lako Sistem', industry: sr ? 'Papirna galanterija' : 'Paper goods', description: sr ? 'Moderan prezentacioni sajt koji gradi preglednost i autoritet.' : 'A modern presentation site built for clarity and authority.', chips: sr ? ['Web Sajt', 'Prezentacija'] : ['Website', 'Presentation'], domain: 'lakosistem.rs' },
+                { key: 'jastuci', href: 'https://vazdusnijastuci.rs/', siteImg: '/images/jastuci.webp', title: 'Vazdušni jastuci', industry: sr ? 'Auto delovi' : 'Auto parts', description: sr ? 'Pregledan katalog auto delova i jednostavna forma za upite.' : 'A clear auto parts catalog with a simple inquiry form.', chips: sr ? ['Web Sajt', 'Katalog'] : ['Website', 'Catalog'], domain: 'vazdusnijastuci.rs' },
+              ];
+
+              const allCards = [...cards, ...externalOnly];
+
+              const cardInner = (card: Card) => (
+                <>
+                  {/* Screenshot u okviru pregledača */}
+                  <div className="relative bg-slate-100 border-b border-slate-200">
+                    <div className="flex items-center gap-3 px-4 h-9 border-b border-slate-200 bg-white">
+                      <div className="flex gap-1.5 flex-shrink-0">
+                        <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
+                      </div>
+                      {card.domain && (
+                        <span className="flex-1 min-w-0 truncate text-center text-xs text-slate-400 font-medium">
+                          {card.domain}
+                        </span>
+                      )}
+                      <span className="w-[42px] flex-shrink-0" />
+                    </div>
+                    <div className="fx-shot aspect-[16/10] overflow-hidden">
+                      <img
+                        src={card.siteImg}
+                        alt={sr ? `Sajt ${card.title}, AiSajt portfolio` : `${card.title} website, AiSajt portfolio`}
+                        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out md:group-hover:scale-[1.03]"
+                        loading="lazy"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Tekst */}
+                  <div className="p-6 flex flex-col flex-1">
+                    <h3 className={TYPE.h3}>{card.title}</h3>
+                    <p className={`${TYPE.small} mt-1 truncate`}>{card.industry}</p>
+                    <p className={`${TYPE.body} mt-4`}>{card.description}</p>
+                    <div className="flex flex-wrap gap-1.5 mt-5">
+                      {card.chips.map((chip) => (
+                        <span key={chip} className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-xs font-medium">
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="mt-auto pt-6">
+                      <div className="pt-5 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-sm font-semibold text-slate-900 md:group-hover:text-indigo-600 transition-colors duration-200">
+                          {card.to
+                            ? (sr ? 'Pogledajte projekat' : 'View project')
+                            : (sr ? 'Posetite sajt' : 'Visit site')}
+                        </span>
+                        <span className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 transition-colors duration-200 md:group-hover:bg-indigo-600 md:group-hover:border-indigo-600 md:group-hover:text-white">
+                          {card.to ? <ArrowRight className="w-4 h-4" aria-hidden="true" /> : <ArrowUpRight className="w-4 h-4" aria-hidden="true" />}
                         </span>
                       </div>
                     </div>
+                  </div>
+                </>
+              );
 
-                    {/* Desktop: grid sa "Učitaj još" — prvo 6, pa po 3 */}
-                    <div className="hidden md:block">
-                      <div className="grid grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8 mt-10">
-                        {allCards.slice(0, visibleCards).map((card) => cardEl(card))}
-                      </div>
-                      {visibleCards < allCards.length && (
-                        <div className="flex flex-col items-center gap-2 mt-8">
-                          <button
-                            type="button"
-                            onClick={() => setVisibleCards((n) => n + 3)}
-                            className="inline-flex items-center gap-2 px-7 py-3 rounded-full border-2 border-pink-500 text-pink-300 font-bold text-sm uppercase tracking-wide hover:bg-pink-600 hover:text-white transition-colors"
-                          >
-                            {language === 'sr' ? 'Učitaj još' : 'Load more'}
-                            <ChevronDown className="w-4 h-4" />
-                          </button>
-                          <span className="text-gray-500 text-xs">
-                            {visibleCards} / {allCards.length}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </>
+              const cardClass = `group rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col h-full shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[border-color,box-shadow] duration-300 ease-out md:hover:border-slate-300 md:hover:shadow-[0_18px_40px_-16px_rgba(15,23,42,0.22)] ${FOCUS}`;
+
+              const cardEl = (card: Card) =>
+                card.to ? (
+                  <Link to={card.to} className={cardClass}>
+                    {cardInner(card)}
+                  </Link>
+                ) : (
+                  <a href={card.href} target="_blank" rel="noopener noreferrer" className={cardClass}>
+                    {cardInner(card)}
+                  </a>
                 );
-              })()}
-            </div>
-          </div>
-        </section>
 
-        {/* Success metrics */}
-        <section id="success-metrics" ref={metricsRef as React.RefObject<HTMLElement>} className="py-16 md:py-24 relative overflow-hidden z-10">
-          <div className={`container mx-auto px-4 relative z-10 ${revealClass(metricsVisible)}`}>
-            <div className="max-w-4xl mx-auto text-center">
-              <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
-                <img src="/images/ljudi.webp" width={1200} height={140} alt="" className="h-8 w-auto rounded-full object-cover" loading="lazy" />
-                <p className="text-white text-sm md:text-base">
-                  {language === 'sr' ? (
-                    <>Pridružite se <strong>50+</strong> zadovoljnih <strong>klijenata</strong> i <strong>preduzeća</strong>.</>
-                  ) : (
-                    <>Join <strong>50+</strong> satisfied <strong>clients</strong> and <strong>businesses</strong>.</>
-                  )}
-                </p>
-              </div>
-              <h2 className="text-2xl md:text-4xl font-bold text-white tracking-tight mb-2">
-                {language === 'sr' ? '50+ Uspešnih Projekata, Priče Uspeha.' : '50+ Successful Projects, Success Stories.'}
-              </h2>
-              <h3 className="text-xl md:text-2xl font-bold text-pink-400 mb-6">
-                {language === 'sr' ? 'Jedan Dokazan Pristup.' : 'One Proven Approach.'}
-              </h3>
-              <p className="text-gray-400 text-base md:text-lg max-w-4xl mx-auto mb-10">
-                {language === 'sr'
-                  ? 'Od korporativnih sajtova do e-commerce i landing stranica — znamo šta je potrebno da vaš biznis zasija na internetu. Bez nagađanja, bez zastoja.'
-                  : 'From corporate sites to e-commerce and landing pages — we know what it takes to make your business shine online. No guesswork, no plateaus.'}
-              </p>
-              <div className="rounded-xl overflow-hidden border border-gray-700/60 shadow-2xl max-w-4xl mx-auto">
-                <img src="/images/filmska%207.webp" width={1200} height={800} alt={language === 'sr' ? 'Rad na projektu — AiSajt tim' : 'Project work — AiSajt team'} className="w-full h-auto object-cover" loading="lazy" />
-              </div>
-              <div ref={statsRef} className="relative z-10 -mt-14 md:-mt-16 rounded-2xl bg-gray-900/95 border border-gray-700/60 backdrop-blur-sm px-6 py-6 md:px-8 md:py-7 shadow-xl w-full">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-8">
-                  <div className="text-center md:text-left">
-                    <p className="text-2xl md:text-3xl font-bold text-white tabular-nums">{c1}+</p>
-                    <p className="text-gray-400 text-sm mt-0.5">{language === 'sr' ? 'realizovanih projekata' : 'projects delivered'}</p>
+              /* Sažeta kartica za telefon: snimak, naziv i delatnost. Opis i
+                 oznake ostaju na case study stranici i na desktop kartici. */
+              const compactClass = `group flex flex-col h-full rounded-xl border border-slate-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-200 active:border-slate-300 ${FOCUS}`;
+              const compactInner = (card: Card) => (
+                <>
+                  <div className="flex items-center gap-1 px-2.5 h-5 border-b border-slate-200 bg-white" aria-hidden="true">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
                   </div>
-                  <div className="text-center md:text-left">
-                    <p className="text-2xl md:text-3xl font-bold text-white tabular-nums">{c2}+</p>
-                    <p className="text-gray-400 text-sm mt-0.5">{language === 'sr' ? 'zadovoljnih klijenata' : 'satisfied clients'}</p>
+                  <div className="aspect-[16/10] overflow-hidden bg-slate-100 border-b border-slate-200">
+                    <img
+                      src={card.siteImg}
+                      alt={sr ? `Sajt ${card.title}, AiSajt portfolio` : `${card.title} website, AiSajt portfolio`}
+                      className="w-full h-full object-cover object-top"
+                      loading="lazy"
+                    />
                   </div>
-                  <div className="text-center md:text-left">
-                    <p className="text-2xl md:text-3xl font-bold text-white tabular-nums">{c3}%</p>
-                    <p className="text-gray-400 text-sm mt-0.5">{language === 'sr' ? 'posvećenost rezultatu' : 'commitment to results'}</p>
+                  <div className="flex flex-1 items-start gap-2 px-3 py-2.5">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-sans text-sm font-semibold leading-snug text-slate-900 truncate">{card.title}</h3>
+                      <p className="text-xs leading-snug text-slate-500 truncate mt-0.5">{card.industry}</p>
+                    </div>
+                    {card.to
+                      ? <ArrowRight className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" aria-hidden="true" />
+                      : <ArrowUpRight className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" aria-hidden="true" />}
                   </div>
-                  <div className="text-center md:text-left">
-                    <p className="text-2xl md:text-3xl font-bold text-white tabular-nums">{c4}</p>
-                    <p className="text-gray-400 text-sm mt-0.5">{language === 'sr' ? 'dokazan sistem' : 'proven system'}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-10 flex justify-center">
-                <div className="w-10 h-10 flex items-center justify-center text-pink-500">
-                  <div className="w-6 h-6 border-2 border-pink-500 rotate-45" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+                </>
+              );
+              const compactEl = (card: Card) =>
+                card.to ? (
+                  <Link to={card.to} className={compactClass}>{compactInner(card)}</Link>
+                ) : (
+                  <a href={card.href} target="_blank" rel="noopener noreferrer" className={compactClass}>{compactInner(card)}</a>
+                );
 
-        {/* Meet the Team */}
-        <section id="meet-the-team" ref={teamRef as React.RefObject<HTMLElement>} className="py-16 md:py-24 relative overflow-hidden z-10 bg-black">
-          <div className={`container mx-auto px-4 relative z-10 ${revealClass(teamVisible)}`}>
-            <div className="max-w-5xl mx-auto text-center">
-              <h2 className="text-3xl md:text-4xl font-bold text-white tracking-tight mb-3">
-                {language === 'sr' ? 'Upoznajte tim ' : 'Meet the Team '}
-                <span className="text-pink-400">{language === 'sr' ? 'iza AiSajt-a.' : 'Behind AiSajt.'}</span>
-              </h2>
-              <p className="text-gray-400 text-base md:text-lg max-w-2xl mx-auto mb-4">
-                {language === 'sr'
-                  ? 'Upoznajte ljude koji su pomogli brojnim kompanijama da dobiju moderan sajt i jaču online prisutnost.'
-                  : "Get to know the specialists who've helped many companies get a modern site and stronger online presence."}
-              </p>
-              <div className="w-3 h-3 bg-pink-500 rounded-sm mx-auto mb-12" />
-              <div className="max-w-4xl mx-auto">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 md:gap-8 mb-4 md:mb-0">
-                  {[
-                    { name: 'Bogdan Gradjanin', role: language === 'sr' ? 'Suvlasnik, specijalizovani programer' : 'Co-owner & Specialized Developer', image: '/images/boban Izrada sajta .webp' },
-                    { name: 'Strahinja Zekanovic', role: language === 'sr' ? 'Suvlasnik, dizajner i poslovanje' : 'Co-owner, Designer & Operations', image: '/images/Strahinja izrada sajta.webp' },
-                  ].map((member) => (
-                    <div key={member.name} className="rounded-2xl border border-gray-600/60 bg-gray-900/80 backdrop-blur-sm overflow-hidden shadow-xl flex flex-col">
-                      <div className="aspect-square bg-gray-700/80 flex items-center justify-center text-4xl font-bold text-gray-500 overflow-hidden">
-                        <img src={member.image} alt={member.name} className="w-full h-full object-cover object-top" loading="lazy" />
-                      </div>
-                      <div className="p-4 sm:p-5">
-                        <p className="font-bold text-sm sm:text-lg">
-                          <span className="text-pink-400">{member.name.split(' ')[0]}</span>
-                          <span className="text-white"> {member.name.split(' ').slice(1).join(' ')}</span>
-                        </p>
-                        <p className="text-gray-400 text-xs sm:text-sm mt-0.5">{member.role}</p>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="col-span-2 sm:col-span-1 rounded-2xl border border-gray-600/60 bg-gray-900/80 backdrop-blur-sm overflow-hidden shadow-xl flex flex-col max-w-[50%] sm:max-w-none mx-auto w-full">
-                    <div className="aspect-square bg-gray-700/80 flex items-center justify-center text-4xl font-bold text-gray-500 overflow-hidden">
-                      <img src="/images/Dedza SEO OPTIMIZACIJA.webp" width={800} height={800} alt="Marko Devedzic" className="w-full h-full object-cover object-top" loading="lazy" />
-                    </div>
-                    <div className="p-4 sm:p-5">
-                      <p className="font-bold text-sm sm:text-lg">
-                        <span className="text-pink-400">Marko</span>
-                        <span className="text-white"> Devedzic</span>
-                      </p>
-                      <p className="text-gray-400 text-xs sm:text-sm mt-0.5">
-                        {language === 'sr' ? 'SEO i održavanje sajtova' : 'SEO & Website Maintenance'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+              const navBtn = 'flex w-11 h-11 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 transition-[background-color,border-color,opacity] duration-200 active:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none';
 
-        {/* CTA final */}
-        <section id="cta-final" ref={ctaRef as React.RefObject<HTMLElement>} className="py-16 md:py-24 bg-black relative z-10 -mt-1">
-          <div className={`container mx-auto px-4 ${revealClass(ctaVisible)}`}>
-            <div className="max-w-6xl mx-auto">
-              <div className="relative rounded-3xl bg-gray-900/95 border border-gray-700/50 overflow-hidden">
-                <div className="absolute -top-40 -left-40 w-[500px] h-[400px] bg-pink-600/25 rounded-full blur-[120px] pointer-events-none" />
-                <div className="absolute -top-32 -right-32 w-[400px] h-[350px] bg-pink-500/15 rounded-full blur-[100px] pointer-events-none" />
-                <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 p-8 md:p-10 lg:p-12">
-                  <div className="flex flex-col justify-center">
-                    <div className="flex flex-col items-start gap-3 mb-6">
-                      <p className="text-white text-sm md:text-base">
-                        {language === 'sr' ? 'Pridružite se 50+ uspešnih preduzeća' : 'Join 50+ successful businesses'}
-                      </p>
-                      <img src="/images/ljudi.webp" width={1200} height={140} alt="" className="h-8 w-auto rounded-full object-cover" loading="lazy" />
-                    </div>
-                    <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold tracking-tight mb-4">
-                      <span className="text-pink-400">
-                        {language === 'sr' ? 'Stigli ste do ovde — sada ' : "You've made it this far — now "}
-                      </span>
-                      <span className="text-white">
-                        {language === 'sr' ? 'skalirajmo vaš biznis.' : "let's scale your business."}
-                      </span>
-                    </h2>
-                    <p className="text-gray-400 text-sm leading-snug mb-3 md:leading-relaxed md:text-base md:mb-6 max-w-xl">
-                      {language === 'sr' ? (
-                        <>Potrebno je 30 sekundi da se{' '}
-                          <button type="button" onClick={goToBooking} className="text-pink-300 font-bold hover:text-pink-200 underline underline-offset-2 cursor-pointer">
-                            prijavite
-                          </button>
-                          {' '}i proverimo da li AiSajt može da vam pomogne da brže rastete — sa jasnoćom i rezultatima.</>
-                      ) : (
-                        <>Take 30 seconds to{' '}
-                          <button type="button" onClick={goToBooking} className="text-pink-300 font-bold hover:text-pink-200 underline underline-offset-2 cursor-pointer">
-                            apply now
-                          </button>
-                          {' '}and let's see if AiSajt is the right fit to help you scale faster—with clarity and results.</>
-                      )}
-                    </p>
-                    <p className="text-white font-medium text-sm mb-3">
-                      {language === 'sr' ? 'Šta ćemo obraditi na besplatnom pozivu:' : "Here's what we'll cover on your free discovery call:"}
-                    </p>
-                    <ul className="space-y-2 mb-6">
-                      {[
-                        language === 'sr' ? 'Pregled vaše trenutne situacije i ciljeva' : 'Review your current situation + goals',
-                        language === 'sr' ? 'Brze pobede i skrivene prilike' : 'Spot quick wins and hidden gaps',
-                        language === 'sr' ? 'Iskren savet o sledećim koracima' : 'Share honest advice on next steps',
-                        language === 'sr' ? 'Bez pritiska, bez nametljive prodaje' : 'No pressure, no hard pitch',
-                      ].map((item) => (
-                        <li key={item} className="flex items-center gap-3 text-gray-300 text-sm">
-                          <CheckCircle className="w-5 h-5 text-pink-400 flex-shrink-0" />
-                          {item}
-                        </li>
+              return (
+                <>
+                  {/* Telefon: dva reda kartica, prevlačenje u stranu */}
+                  <div data-reveal="rise" style={vars({ '--d': '120ms' })} className="md:hidden mt-8 -mx-5">
+                    <div
+                      ref={carouselRef}
+                      role="region"
+                      aria-label={sr ? 'Projekti, prevucite u stranu' : 'Projects, swipe sideways'}
+                      className="grid grid-rows-2 grid-flow-col auto-cols-[min(40vw,15rem)] gap-3 overflow-x-auto overscroll-x-contain px-5 snap-x snap-mandatory scroll-px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                      {allCards.map((card) => (
+                        <div key={card.key} className="snap-start min-w-0">
+                          {compactEl(card)}
+                        </div>
                       ))}
-                    </ul>
-                    <p className="text-gray-400 text-sm">
-                      {language === 'sr' ? (
-                        <>Kontaktiraćemo vas i na pozivu ćete dobiti <strong className="text-white">konkretan savet i jasne sledeće korake</strong> za vaš biznis. Bez obaveze — fokus je na vašem uspehu.</>
-                      ) : (
-                        <>We'll contact you and on the call you'll get <strong className="text-white">concrete advice and clear next steps</strong> for your business. No obligation — the focus is on your success.</>
-                      )}
-                    </p>
-                  </div>
-                  <div className="relative flex items-center justify-center w-full max-w-md">
-                    <div className="rounded-2xl overflow-hidden border border-gray-700/60 shadow-2xl bg-gray-800/50 w-full max-h-[280px] md:max-h-[340px] flex items-center justify-center">
-                      <img src="/images/filmska.webp" width={900} height={600} alt={language === 'sr' ? 'Tim AiSajt radi u kancelariji' : 'The AiSajt team at work in the office'} className="w-full h-full object-contain" loading="lazy" />
+                    </div>
+                    <div className="mt-4 px-5 flex items-center gap-4">
+                      <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                        <span ref={carouselThumbRef} className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-indigo-600" />
+                      </span>
+                      <span className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => scrollCarousel(-1)}
+                          disabled={carouselEdge.start}
+                          aria-label={sr ? 'Prethodni projekti' : 'Previous projects'}
+                          className={`${navBtn} ${FOCUS}`}
+                        >
+                          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollCarousel(1)}
+                          disabled={carouselEdge.end}
+                          aria-label={sr ? 'Sledeći projekti' : 'Next projects'}
+                          className={`${navBtn} ${FOCUS}`}
+                        >
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </span>
                     </div>
                   </div>
-                </div>
-                <div className="relative flex justify-center pb-8 md:pb-10">
-                  <button
-                    type="button"
-                    onClick={goToBooking}
-                    className="inline-flex items-center gap-2 px-10 py-4 bg-white hover:bg-gray-100 text-gray-900 font-bold uppercase text-sm tracking-wide rounded-xl transition-colors shadow-[0_4px_14px_0_rgba(0,0,0,0.08),0_0_48px_rgba(255,255,255,0.55)]"
-                  >
-                    {language === 'sr' ? 'Zakaži poziv' : 'Book a call'}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
+
+                  {/* Desktop: grid sa "Prikažite još", prvo 6 pa po 3 */}
+                  <div className="hidden md:block">
+                    <div className="grid grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8 mt-16">
+                      {allCards.slice(0, visibleCards).map((card, i) => (
+                        <div key={card.key} data-reveal="card" style={vars({ '--i': i % 3 })}>
+                          {cardEl(card)}
+                        </div>
+                      ))}
+                    </div>
+                    {visibleCards < allCards.length && (
+                      <div data-reveal="rise" className="flex flex-col items-center gap-3 mt-12">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCards((n) => n + 3)}
+                          className={BTN.secondary}
+                        >
+                          {sr ? 'Prikažite još projekata' : 'Show more projects'}
+                          <ChevronDown className="w-4 h-4 flex-shrink-0 text-slate-500 transition-transform duration-200 ease-out group-hover:translate-y-0.5" aria-hidden="true" />
+                        </button>
+                        <span className={TYPE.small}>
+                          {sr
+                            ? `Prikazano ${Math.min(visibleCards, allCards.length)} od ${allCards.length}`
+                            : `Showing ${Math.min(visibleCards, allCards.length)} of ${allCards.length}`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </section>
 
-        <footer className="bg-black border-t border-gray-800 py-8 md:py-10 relative z-10">
-          <div className="container mx-auto px-4">
-            <div className="max-w-3xl mx-auto text-center">
-              <div className="flex justify-center mb-5">
-                <img src="/images/aisajt_providno-removebg-preview.png" width={500} height={180} alt="AiSajt Logo" className="h-8 md:h-10 w-auto opacity-85" loading="lazy" />
-              </div>
-              <p className="text-gray-500 text-xs leading-relaxed mb-6">
-                {language === 'sr'
-                  ? 'Rezultati zavise od vrste projekta i saradnje. Prikazani projekti su stvarni radovi naših klijenata. Svaki biznis je drugačiji — uspeh na webu zavisi od vaših ciljeva, potreba i angažmana. Nismo povezani ni sa jednom trećom stranom navedenom na sajtu.'
-                  : 'Results depend on project type and collaboration. Projects shown are real work for our clients. Every business is different — online success depends on your goals, needs, and commitment. We are not affiliated with any third parties mentioned on this site.'}
-              </p>
-              <p className="text-gray-500 text-xs">
-                © {new Date().getFullYear()} AiSajt
-                <span className="mx-1.5">•</span>
-                <a href="/privacy" className="hover:text-pink-400 transition-colors">Privacy</a>
-                <span className="mx-1.5">•</span>
-                <a href="/terms" className="hover:text-pink-400 transition-colors">{language === 'sr' ? 'Uslovi' : 'Terms'}</a>
-                <span className="mx-1.5">•</span>
-                <a href="/terms#disclaimer" className="hover:text-pink-400 transition-colors">{language === 'sr' ? 'Izjava' : 'Disclaimer'}</a>
-              </p>
-            </div>
-          </div>
-        </footer>
+        {/* Tim: lični pristup je glavna razlika */}
+        <section id="meet-the-team" className={SECTION}>
+          <div className={CONTAINER}>
+            {sectionHeader(
+              sr ? 'Ljudi sa kojima radite' : 'The people you work with',
+              sr
+                ? 'Bez posrednika. Od prvog poziva do isporuke razgovarate direktno sa nama.'
+                : 'No middlemen. From the first call to delivery you talk directly to us.'
+            )}
 
-        {/* Sticky bottom bar → booking forma */}
+            <ul className="mt-8 md:mt-16 grid sm:grid-cols-3 gap-3 sm:gap-6 lg:gap-8">
+              {[
+                { name: 'Bogdan Građanin', role: sr ? 'Suvlasnik, programer' : 'Co-owner, developer', image: '/images/boban Izrada sajta .webp' },
+                { name: 'Strahinja Zekanović', role: sr ? 'Suvlasnik, dizajn i poslovanje' : 'Co-owner, design and operations', image: '/images/Strahinja izrada sajta.webp' },
+                { name: 'Marko Devedžić', role: sr ? 'SEO i održavanje sajtova' : 'SEO and website maintenance', image: '/images/Dedza SEO OPTIMIZACIJA.webp' },
+              ].map((member, i) => (
+                <li key={member.name} data-reveal="portrait" style={vars({ '--i': i })} className="flex sm:block items-center gap-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-0 sm:overflow-hidden">
+                  <img
+                    src={member.image} width={800} height={800}
+                    alt={member.name}
+                    className="fx-photo w-20 h-20 sm:w-full sm:h-auto sm:aspect-square rounded-lg sm:rounded-none object-cover object-top flex-shrink-0 bg-slate-100"
+                    loading="lazy" />
+                  <div className="sm:p-5">
+                    <h3 className={TYPE.h3}>{member.name}</h3>
+                    <p className={`${TYPE.small} mt-1`}>{member.role}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+          </div>
+        </section>
+
+        {/* Proces saradnje: zakačen za ekran, skrol vodi korak po korak */}
+        <ProcessStory sr={sr} onBook={goToBooking} />
+
+        <FunnelCta target={{ onBook: goToBooking }} phonePlacement="izrada_sajta_detalji_cta" />
+      </main>
+
+      <FunnelFooter />
+
+      {/* Plutajući widget vodi na formu (sakriven na mobilnom dok je forma u kadru).
+
+          Kontejner mora da bude pointer-events-none: on se razvlači po
+          zatvorenom w-80 panelu unutra, pa je na telefonu 320x387px i pokriva
+          skoro celu donju polovinu ekrana. Sa pointer-events:auto je gutao
+          tapove namenjene sadržaju ispod. Interaktivni su samo panel (kad je
+          otvoren) i dugme ispod. */}
+      <div className={`fixed bottom-6 right-5 z-50 flex-col items-end gap-3 pointer-events-none ${bookingInView ? 'hidden md:flex' : 'flex'}`}>
         <div
-          className={`fixed bottom-5 left-0 right-0 z-40 hidden md:flex justify-center px-4 transition-all duration-500 ease-out ${
-            stickyBarVisible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0 pointer-events-none'
+          className={`transition-all duration-300 ease-out origin-bottom-right ${
+            widgetOpen ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-95 translate-y-3 pointer-events-none'
           }`}
         >
-          <div className="inline-flex items-center gap-3 md:gap-5 px-4 py-2.5 md:px-6 md:py-3 rounded-2xl border border-pink-500/25 bg-black/55 backdrop-blur-xl shadow-[0_4px_32px_rgba(236,72,153,0.18)]">
-            <p className="text-gray-300 text-xs md:text-sm leading-snug whitespace-nowrap">
-              {language === 'sr' ? (
-                <>Nauči kako da dobiješ nove klijente sa <span className="text-pink-400 font-semibold">AiSajt sistemom.</span></>
-              ) : (
-                <>Get new clients with the <span className="text-pink-400 font-semibold">AiSajt system.</span></>
-              )}
-            </p>
-            <button
-              onClick={goToBooking}
-              className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 md:px-5 md:py-2.5 bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs md:text-sm rounded-xl transition-all shadow-[0_0_16px_rgba(236,72,153,0.45)] hover:shadow-[0_0_24px_rgba(236,72,153,0.65)] whitespace-nowrap"
-            >
-              {language === 'sr' ? 'Zakaži Poziv' : 'Book a Call'}
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Floating widget → booking forma (sakriven na mobilnom dok je forma u kadru)
-
-            Kontejner mora da bude pointer-events-none: on se razvlaci po
-            zatvorenom w-80 panelu unutra, pa je na telefonu 320x387px i pokriva
-            skoro celu donju polovinu ekrana. Sa pointer-events:auto je gutao
-            tapove namenjene sadrzaju ispod — hero video player upada tacno u tu
-            zonu. Interaktivni su samo panel (kad je otvoren) i dugme ispod. */}
-        <div className={`fixed bottom-6 right-5 z-50 flex-col items-end gap-3 pointer-events-none ${bookingInView ? 'hidden md:flex' : 'flex'}`}>
-          <div
-            className={`transition-all duration-300 ease-out origin-bottom-right ${
-              widgetOpen ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-90 translate-y-4 pointer-events-none'
-            }`}
-          >
-            <div className="w-80 rounded-2xl bg-[#1a1a1a] border border-white/10 shadow-2xl overflow-hidden">
-              <div className="px-4 pt-4 pb-3 flex items-start gap-3">
-                <div className="relative flex-shrink-0">
-                  <div className="w-10 h-10 rounded-full overflow-hidden">
-                    <img src="/images/Strahinja izrada sajta.webp" width={800} height={800} alt="Strahinja Zekanovic" className="w-full h-full object-cover object-top" loading="lazy" />
-                  </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-400 rounded-full border-2 border-[#1a1a1a]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-white font-semibold text-sm leading-tight">AiSajt Tim</p>
-                  <p className="text-gray-400 text-xs">Strahinja Zekanović · Co-founder</p>
-                </div>
-                <button onClick={() => setWidgetOpen(false)} className="text-gray-500 hover:text-gray-300 transition-colors mt-0.5 flex-shrink-0" aria-label="Zatvori">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
+          <div className="w-[min(20rem,calc(100vw-2.5rem))] rounded-2xl bg-white border border-slate-200 shadow-[0_24px_48px_-16px_rgba(15,23,42,0.3)] overflow-hidden">
+            <div className="px-5 pt-5 pb-4 flex items-start gap-3">
+              <img src="/images/Strahinja izrada sajta.webp" width={800} height={800} alt="Strahinja Zekanović" className="w-10 h-10 rounded-full object-cover object-top flex-shrink-0" loading="lazy" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-slate-900 leading-tight">Strahinja Zekanović</p>
+                <p className="text-sm text-slate-500">{sr ? 'Suvlasnik, AiSajt' : 'Co-owner, AiSajt'}</p>
               </div>
-              <div className="px-4 pb-3 border-b border-white/8">
-                <p className="text-white font-bold text-sm">{language === 'sr' ? 'AiSajt Strategijski Poziv' : 'AiSajt Strategy Call'}</p>
-                <p className="text-gray-400 text-xs mt-0.5">{language === 'sr' ? 'Zakaži besplatni 1-1 poziv sa timom.' : 'Book your free 1-1 call with the team.'}</p>
-              </div>
-              <div className="mx-4 mt-3 px-3 py-2 bg-white/5 rounded-lg flex items-center justify-between">
-                <p className="text-gray-300 text-xs font-medium">{language === 'sr' ? 'Malo slobodnih termina.' : 'Only few slots left.'}</p>
-                <span className="text-pink-400 font-bold text-xs tabular-nums">⚡ {language === 'sr' ? 'Ograničeno' : 'Limited'}</span>
-              </div>
-              <div className="px-4 pt-3 pb-1">
-                <div className="flex gap-1.5">
-                  {dayLabels.map((label, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        setSelectedDay(i);
-                        /* dayLabels ide PON…SUB, pa je ISO dan i + 1 */
-                        setPreselectWeekday({ isoDow: i + 1, nonce: Date.now() });
-                        setWidgetOpen(false);
-                        setTimeout(goToBooking, 150);
-                      }}
-                      className={`flex-1 flex flex-col items-center py-2.5 rounded-lg border text-xs font-medium transition-all ${
-                        selectedDay === i ? 'bg-pink-600 border-pink-500 text-white' : 'bg-white/5 border-white/10 text-gray-400 hover:border-pink-500/50 hover:text-white'
-                      }`}
-                    >
-                      <span className="text-[9px] uppercase tracking-wide leading-tight">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="px-4 py-4">
-                <button
-                  onClick={goToBooking}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-pink-600 to-pink-700 hover:from-pink-500 hover:to-pink-600 text-white font-bold text-sm transition-all shadow-lg hover:shadow-pink-500/30"
-                >
-                  {language === 'sr' ? 'Zakaži Poziv' : 'Book a Call'}
-                </button>
+              <button
+                type="button"
+                onClick={() => setWidgetOpen(false)}
+                className={`-mr-1 -mt-1 w-8 h-8 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex-shrink-0 ${FOCUS}`}
+                aria-label={sr ? 'Zatvori' : 'Close'}
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="px-5 pb-4 border-b border-slate-100">
+              <p className="text-base font-semibold text-slate-900">{sr ? 'Besplatan poziv sa timom' : 'A free call with the team'}</p>
+              <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                {sr ? 'Izaberite dan, a mi vas zovemo u terminu koji vam odgovara.' : 'Pick a day and we will call you at a time that suits you.'}
+              </p>
+            </div>
+            <div className="px-5 pt-4">
+              <div className="flex gap-1.5">
+                {dayLabels.map((label, i) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDay(i);
+                      /* dayLabels ide PON…SUB, pa je ISO dan i + 1 */
+                      setPreselectWeekday({ isoDow: i + 1, nonce: Date.now() });
+                      setWidgetOpen(false);
+                      setTimeout(goToBooking, 150);
+                    }}
+                    className={`flex-1 py-2.5 rounded-lg border text-[11px] font-semibold uppercase tracking-wide transition-colors ${FOCUS} ${
+                      selectedDay === i
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-400 hover:text-slate-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
+            <div className="p-5">
+              <button type="button" onClick={goToBooking} className={`${BTN.primarySm} w-full`}>
+                {sr ? 'Zakažite poziv' : 'Book a call'}
+                <ArrowRight className={ARROW} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <button
-            onClick={() => setWidgetOpen(v => !v)}
-            className={`relative w-14 h-14 rounded-full shadow-2xl border-2 border-pink-500 hover:border-pink-400 active:scale-95 bg-pink-700 flex items-center justify-center transition-all duration-500 ease-out ${
-              bubbleVisible
-                ? 'opacity-100 scale-100 translate-y-0 hover:scale-105 pointer-events-auto'
-                : 'opacity-0 scale-50 translate-y-4 pointer-events-none'
-            }`}
-            aria-label="Zakaži poziv"
-          >
-            <img src="/images/aisajt_providno-removebg-preview.png" width={500} height={180} alt="AiSajt" className="w-9 h-9 object-contain" loading="lazy" />
-            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 bg-green-400 rounded-full border-2 border-gray-950" />
-          </button>
         </div>
-      </main>
+        <button
+          type="button"
+          onClick={() => setWidgetOpen((v) => !v)}
+          className={`p-0 w-14 h-14 rounded-full overflow-hidden border-2 border-white bg-white shadow-[0_12px_28px_-10px_rgba(15,23,42,0.45)] ring-1 ring-slate-200 transition-all duration-500 ease-out ${FOCUS} ${
+            bubbleVisible
+              ? 'opacity-100 scale-100 translate-y-0 hover:scale-105 pointer-events-auto'
+              : 'opacity-0 scale-50 translate-y-4 pointer-events-none'
+          }`}
+          aria-label={sr ? 'Zakažite poziv' : 'Book a call'}
+        >
+          <img src="/images/Strahinja izrada sajta.webp" width={800} height={800} alt="" className="w-full h-full object-cover object-top" loading="lazy" />
+        </button>
+      </div>
     </div>
   );
 }
