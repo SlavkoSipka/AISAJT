@@ -93,7 +93,7 @@ export function SoftwareCaseStudyPage() {
         />
       )}
 
-      <FunnelHeader bookTo={BOOKING_HREF} />
+      <FunnelHeader bookTo={BOOKING_HREF} homeTo="/izrada-sajta-detalji" />
 
       <main id="main-content">
         {!project ? (

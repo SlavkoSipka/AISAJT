@@ -47,21 +47,31 @@ export function PhoneLink({ placement, tone = 'light' }: { placement: string; to
   );
 }
 
-/* Zaglavlje: logo i jedna jasna akcija */
-export function FunnelHeader(target: BookTarget) {
+/* Zaglavlje: logo i jedna jasna akcija. homeTo: kuda vode logo i
+   "Početna". Stranice projekata ga postavljaju na /izrada-sajta-detalji,
+   da posetilac ostane u istoj celini i ne ode na početnu sajta. */
+export function FunnelHeader(props: BookTarget & { homeTo?: string }) {
   const { language } = useLanguage();
   const sr = language === 'sr';
+  const homeTo = props.homeTo ?? '/';
+  const homeLabel = homeTo === '/'
+    ? (sr ? 'AiSajt, početna stranica' : 'AiSajt, home page')
+    : (sr ? 'AiSajt, nazad na glavnu stranu' : 'AiSajt, back to the main page');
   return (
     <header className="fixed top-0 inset-x-0 z-50 bg-white/95 border-b border-slate-200/80">
-      <div className={`${CONTAINER} h-16 md:h-[72px] flex items-center justify-between`}>
-        <Link to="/" aria-label={sr ? 'AiSajt, početna stranica' : 'AiSajt, home page'} className={`-ml-5 sm:-ml-6 md:-ml-7 py-0.5 rounded ${FOCUS}`}>
-          <img src="/images/providna2.png" width={1024} height={336} alt="AiSajt" className="h-10 md:h-12 w-auto" />
+      {/* Šire od sadržaja (max-w-7xl, kao navbar na početnoj), da logo i
+          dugme stoje bliže ivicama i zaglavlje ne deluje stešnjeno.
+          Visina md:h-20 se poklapa sa scroll-mt-20 u SECTION. */}
+      <div className="mx-auto w-full max-w-7xl px-5 md:px-8 h-16 md:h-20 flex items-center justify-between">
+        {/* Negativna margina poništava providni deo slike levo od znaka. */}
+        <Link to={homeTo} aria-label={homeLabel} className={`-ml-6 md:-ml-[34px] py-0.5 rounded ${FOCUS}`}>
+          <img src="/images/providna2.png" width={1024} height={336} alt="AiSajt" className="h-10 md:h-14 w-auto" />
         </Link>
-        <nav className="flex items-center gap-6">
-          <Link to="/" className={`hidden md:inline-flex items-center h-11 px-1 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors rounded ${FOCUS}`}>
+        <nav className="flex items-center gap-6 md:gap-8">
+          <Link to={homeTo} className={`hidden md:inline-flex items-center h-11 px-1 text-[0.9375rem] font-medium text-slate-600 hover:text-slate-900 transition-colors rounded ${FOCUS}`}>
             {sr ? 'Početna' : 'Home'}
           </Link>
-          <BookAction target={target} className={`${BTN.primarySm} h-11 md:h-10`}>
+          <BookAction target={props} className={`${BTN.primarySm} h-11 md:px-5 md:text-[0.9375rem]`}>
             {sr ? 'Zakažite poziv' : 'Book a call'}
             <ArrowRight className={`${ARROW} hidden sm:block`} aria-hidden="true" />
           </BookAction>
