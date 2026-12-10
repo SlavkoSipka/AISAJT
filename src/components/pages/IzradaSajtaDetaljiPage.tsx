@@ -13,7 +13,6 @@ import { useMetaPixel } from '../../hooks/useMetaPixel';
 import {
   pixelTrackCustom,
   trackVideoProgress,
-  trackVideoWatchSeconds,
   trackBookingStarted,
   trackBookingCompleted,
   pixelAdvancedMatch,
@@ -531,7 +530,8 @@ export function IzradaSajtaDetaljiPage() {
                   trackAs="hero-glavni-klip"
                   onPlay={handleVideoStart}
                   onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
-                  onWatchSeconds={(sec) => trackVideoWatchSeconds('hero-glavni-klip', sec)}
+                  /* 4:40 — proveri ako se klip zameni, inače procenti na telefonu lažu. */
+                  durationSec={280}
                 />
               </div>
             </div>

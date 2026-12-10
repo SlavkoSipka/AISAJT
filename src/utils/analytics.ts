@@ -44,10 +44,13 @@ export const trackFBEvent = (
     [key: string]: any;
   }
 ) => {
-  if (isLocalhost()) return;
-  if (typeof window !== 'undefined' && window.fbq) {
-    window.fbq('track', eventName, params);
-  }
+  /* Namerno prazno. Meta pixel vozi samo na /izrada-sajta-detalji i svi
+     njegovi eventi idu iz utils/metaPixel.ts, sa vrednošću iz jedne tačke.
+     Odavde je išao još i Lead (15 €) na thank-you posle svakog zakazivanja —
+     isto zakazivanje drugi put, pod drugim imenom i sa drugom vrednošću.
+     GA4 i Google Ads pozivi u ovom fajlu ostaju netaknuti. */
+  void eventName;
+  void params;
 };
 
 /**
@@ -229,14 +232,6 @@ export const trackCTAClick = (
     language: language
   });
 
-  // Meta Pixel - Custom Event
-  if (typeof window !== 'undefined' && window.fbq) {
-    window.fbq('trackCustom', 'CTAClick', {
-      button_label: buttonLabel,
-      location: location,
-      language: language
-    });
-  }
 };
 
 /**
@@ -324,14 +319,6 @@ export const trackScrollDepth = (
     language: language
   });
 
-  // Meta Pixel - Custom Event for high engagement (75%+)
-  if (percentage >= 75 && typeof window !== 'undefined' && window.fbq) {
-    window.fbq('trackCustom', 'HighEngagement', {
-      engagement_type: 'scroll_depth',
-      scroll_percentage: percentage,
-      page_path: pagePath
-    });
-  }
 };
 
 /**
@@ -353,14 +340,6 @@ export const trackTimeOnPage = (
     language: language
   });
 
-  // Meta Pixel - Custom Event for quality visitors (120s+)
-  if (seconds >= 120 && typeof window !== 'undefined' && window.fbq) {
-    window.fbq('trackCustom', 'HighEngagement', {
-      engagement_type: 'time_on_page',
-      time_seconds: seconds,
-      page_path: pagePath
-    });
-  }
 };
 
 /**
@@ -373,10 +352,6 @@ export const trackPageView = (
 ) => {
   if (isLocalhost()) return;
   
-  // Meta Pixel - PageView
-  if (typeof window !== 'undefined' && window.fbq) {
-    window.fbq('track', 'PageView');
-  }
 };
 
 
@@ -398,14 +373,6 @@ export const trackVideoPlay = (
     language: language
   });
 
-  // Meta Pixel - Custom Event for video engagement
-  if (typeof window !== 'undefined' && window.fbq) {
-    window.fbq('trackCustom', 'VideoPlay', {
-      video_title: videoTitle,
-      video_id: videoId,
-      language: language
-    });
-  }
 };
 
 /**
