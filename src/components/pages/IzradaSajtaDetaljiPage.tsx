@@ -518,7 +518,7 @@ export function IzradaSajtaDetaljiPage() {
               >
                 {/* Loop se vrti sa našeg domena, pun klip stiže sa Vimea na klik. */}
                 <ClipPlayer
-                  vimeoId="1222709692"
+                  vimeoId="1254096306"
                   fullSrcMobile="/videos/izrada-sajta-full.mp4"
                   loopSrc="/videos/izrada-sajta-loop.mp4"
                   poster="/videos/izrada-sajta-poster.webp"
@@ -530,8 +530,9 @@ export function IzradaSajtaDetaljiPage() {
                   trackAs="hero-glavni-klip"
                   onPlay={handleVideoStart}
                   onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
-                  /* 4:40 — proveri ako se klip zameni, inače procenti na telefonu lažu. */
-                  durationSec={280}
+                  /* 3:26 — mora da prati Vimeo klip iznad; ako se klip zameni, promeni i ovo,
+                     inače procenti na telefonu lažu. */
+                  durationSec={206}
                 />
               </div>
             </div>
