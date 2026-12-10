@@ -519,9 +519,9 @@ export function IzradaSajtaDetaljiPage() {
                 {/* Loop se vrti sa našeg domena, pun klip stiže sa Vimea na klik. */}
                 <ClipPlayer
                   vimeoId="1254096306"
-                  fullSrcMobile="/videos/izrada-sajta-full.mp4"
-                  loopSrc="/videos/izrada-sajta-loop.mp4"
-                  poster="/videos/izrada-sajta-poster.webp"
+                  fullSrcMobile="/videos/izrada-sajta-v2-full.mp4"
+                  loopSrc="/videos/izrada-sajta-v2-loop.mp4"
+                  poster="/videos/izrada-sajta-v2-poster.webp"
                   title={sr ? 'AiSajt, razgovor sa timom' : 'AiSajt, a conversation with the team'}
                   headline={sr ? 'Pustite ceo video' : 'Play the full video'}
                   subline={sr ? 'Sa zvukom, od početka' : 'With sound, from the start'}
@@ -530,8 +530,9 @@ export function IzradaSajtaDetaljiPage() {
                   trackAs="hero-glavni-klip"
                   onPlay={handleVideoStart}
                   onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
-                  /* 3:26 — mora da prati Vimeo klip iznad; ako se klip zameni, promeni i ovo,
-                     inače procenti na telefonu lažu. */
+                  /* 3:26 — mora da prati Vimeo klip i v2 fajlove iznad. Pri zameni klipa
+                     praviti fajlove pod NOVIM imenom (keš na /videos traje 30 dana)
+                     i promeniti i ovu brojku, inače procenti gledanja lažu. */
                   durationSec={206}
                 />
               </div>

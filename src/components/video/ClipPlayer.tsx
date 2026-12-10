@@ -174,8 +174,8 @@ export function ClipPlayer({
      potrošilo gest. */
   const useNative = !fine && !!fullSrcMobile && nativeOk === true;
 
-  /* Kad plejer ne daje procenat (Vimeo iframe sa autoplay-om, a to je telefon
-     dok izrada-sajta-full.mp4 ne postoji na serveru), procenat se računa iz
+  /* Kad plejer ne daje procenat (Vimeo iframe sa autoplay-om: telefon
+     kad fullSrcMobile fajl ne postoji ili se ne učita), procenat se računa iz
      proteklog vremena i dužine klipa i šalje ISTIM putem kao pravi procenat.
      Ranije su se tu slale fiksne sekunde (30/60/120) pod imenima 25/50/75%,
      pa je "pola klipa" na telefonu značilo 60s od 280 — oko 21%.
