@@ -3,8 +3,9 @@
    Redosled priče: šta rešava i za koga, naslovni snimak, brojevi, polazna
    tačka, šta smo napravili, ekrani sa objašnjenjem, kako smo to rešili,
    drugi projekti i poziv. Sav sadržaj je u data/softwareProjects.ts. */
+import { useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../../hooks/useLanguage';
 import { SEOHelmet } from '../seo/SEOHelmet';
 import { getSoftwareProject, softwareProjects, type SoftwareProject, type SoftwareShot } from '../../data/softwareProjects';
@@ -50,6 +51,34 @@ function AppWindow({ shot, name, lang, eager = false, flat = false, zoom = false
 
 /* Naslov sekcije levo, sadržaj desno: ista mreža za sve tekstualne delove. */
 const ROW = 'grid grid-cols-1 lg:grid-cols-12 gap-y-6 lg:gap-x-16';
+
+/* Jedna priča iz izrade. Na telefonu se vidi samo naslov, a tekst se otvara
+   dodirom (tri duga pasusa jedan ispod drugog bila su zid teksta); od md
+   naviše tekst je uvek otvoren i dugme se ne vidi. */
+function StoryRow({ title, text }: { title: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div data-reveal="rise" className="grid grid-cols-1 lg:grid-cols-12 gap-y-2 md:gap-y-6 lg:gap-x-16 py-3 md:py-10 border-b border-slate-200">
+      <h3 className="lg:col-span-5 font-sans text-lg md:text-2xl font-semibold leading-snug tracking-[-0.01em] text-slate-900 text-balance">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={id}
+          className={`md:hidden w-full min-h-[48px] flex items-center justify-between gap-4 text-left rounded ${FOCUS}`}
+        >
+          <span>{title}</span>
+          <ChevronDown className={`w-5 h-5 flex-shrink-0 text-slate-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <span className="hidden md:inline">{title}</span>
+      </h3>
+      <p id={id} className={`${open ? 'block' : 'hidden'} md:block pb-3 md:pb-0 lg:col-span-7 text-base md:text-lg leading-relaxed text-slate-600 text-pretty max-w-[62ch]`}>
+        {text}
+      </p>
+    </div>
+  );
+}
 
 function NotFound({ sr }: { sr: boolean }) {
   return (
@@ -114,23 +143,23 @@ export function SoftwareCaseStudyPage() {
                   <Words text={project.headline[lang]} />
                 </h1>
                 <p
-                  className={`${TYPE.lead} fx-hero fx-hero--rise text-slate-600 mt-5 md:mt-6 max-w-3xl`}
+                  className={`${TYPE.lead} fx-hero fx-hero--rise hidden md:block text-slate-600 md:mt-6 max-w-3xl`}
                   style={vars({ '--fx-delay': '260ms' })}
                 >
                   {project.lead[lang]}
                 </p>
 
                 <dl
-                  className="fx-hero fx-hero--rise mt-10 md:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-6 border-t border-slate-200 pt-6"
+                  className="fx-hero fx-hero--rise mt-6 md:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-x-6 md:gap-x-8 gap-y-6 border-t border-slate-200 pt-5 md:pt-6"
                   style={vars({ '--fx-delay': '380ms' })}
                 >
                   {[
-                    { term: sr ? 'Projekat' : 'Project', value: project.name },
-                    { term: sr ? 'Za koga' : 'For', value: project.client[lang] },
-                    { term: sr ? 'Vreme izrade' : 'Timeline', value: project.timeline[lang] },
-                    { term: 'Status', value: project.status[lang] },
+                    { term: sr ? 'Projekat' : 'Project', value: project.name, phone: false },
+                    { term: sr ? 'Za koga' : 'For', value: project.client[lang], phone: true },
+                    { term: sr ? 'Vreme izrade' : 'Timeline', value: project.timeline[lang], phone: true },
+                    { term: 'Status', value: project.status[lang], phone: false },
                   ].map((fact) => (
-                    <div key={fact.term}>
+                    <div key={fact.term} className={fact.phone ? '' : 'hidden md:block'}>
                       <dt className="text-sm text-slate-500">{fact.term}</dt>
                       <dd className="mt-1 text-base font-medium leading-snug text-slate-900 text-pretty">{fact.value}</dd>
                     </div>
@@ -138,7 +167,7 @@ export function SoftwareCaseStudyPage() {
                 </dl>
               </div>
 
-              <figure className={`${CONTAINER} mt-12 md:mt-16`}>
+              <figure className={`${CONTAINER} mt-8 md:mt-16`}>
                 <div className="relative">
                   <div
                     aria-hidden="true"
@@ -153,7 +182,7 @@ export function SoftwareCaseStudyPage() {
                   </div>
                 </div>
                 <figcaption
-                  className="fx-hero fx-hero--fade mt-4 text-sm leading-relaxed text-slate-500 max-w-3xl"
+                  className="fx-hero fx-hero--fade hidden md:block mt-4 text-sm leading-relaxed text-slate-500 max-w-3xl"
                   style={vars({ '--fx-delay': '900ms' })}
                 >
                   <span className="font-semibold text-slate-700">{project.cover.title[lang]}.</span> {project.cover.caption[lang]}
@@ -186,20 +215,20 @@ export function SoftwareCaseStudyPage() {
                   </h2>
                   <div className="lg:col-span-7 space-y-5">
                     {project.problem[lang].map((paragraph, i) => (
-                      <p key={i} data-reveal="rise" style={vars({ '--d': `${160 + i * 100}ms` })} className="text-lg md:text-xl leading-relaxed text-slate-600 text-pretty max-w-[62ch]">
+                      <p key={i} data-reveal="rise" style={vars({ '--d': `${160 + i * 100}ms` })} className={`${i > 0 ? 'hidden md:block' : ''} text-[1.0625rem] md:text-xl leading-relaxed text-slate-600 text-pretty max-w-[62ch]`}>
                         {paragraph}
                       </p>
                     ))}
                   </div>
                 </div>
 
-                <div className={`${ROW} mt-16 md:mt-20 pt-16 md:pt-20 border-t border-slate-200`}>
+                <div className={`${ROW} mt-12 md:mt-20 pt-12 md:pt-20 border-t border-slate-200`}>
                   <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900 lg:col-span-5`}>
                     <Words text={sr ? 'Šta smo napravili' : 'What we built'} />
                   </h2>
-                  <ul className="lg:col-span-7 space-y-4">
+                  <ul className="lg:col-span-7 space-y-3 md:space-y-4">
                     {project.built[lang].map((item, i) => (
-                      <li key={item} data-reveal="rise" style={vars({ '--d': `${120 + i * 60}ms` })} className="flex items-start gap-3">
+                      <li key={item} data-reveal="rise" style={vars({ '--d': `${120 + i * 60}ms` })} className={`${i >= 4 ? 'hidden md:flex' : 'flex'} items-start gap-3`}>
                         <span className="mt-1 flex-shrink-0 w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center">
                           <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
                         </span>
@@ -218,7 +247,7 @@ export function SoftwareCaseStudyPage() {
                   <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
                     <Words text={sr ? 'Ekrani iz aplikacije' : 'Screens from the app'} />
                   </h2>
-                  <div className="mt-12 md:mt-16 space-y-20 lg:space-y-28">
+                  <div className="mt-8 md:mt-16 space-y-12 md:space-y-20 lg:space-y-28">
                     {project.screens.map((shot, i) => {
                       const wide = shot.width / shot.height > 3;
                       /* Isečak (kartica, deo ekrana) ne sme da se razvuče preko
@@ -228,7 +257,7 @@ export function SoftwareCaseStudyPage() {
                       const text = (
                         <>
                           <h3 className="font-sans text-xl md:text-2xl font-semibold leading-snug tracking-[-0.01em] text-slate-900">{shot.title[lang]}</h3>
-                          <p className="mt-3 text-base md:text-lg leading-relaxed text-slate-600 text-pretty max-w-[56ch]">{shot.caption[lang]}</p>
+                          <p className="hidden md:block mt-3 text-base md:text-lg leading-relaxed text-slate-600 text-pretty max-w-[56ch]">{shot.caption[lang]}</p>
                         </>
                       );
                       if (wide) {
@@ -237,14 +266,14 @@ export function SoftwareCaseStudyPage() {
                             <div data-reveal="window" style={vars({ '--dx': '0px' })}>
                               <AppWindow shot={shot} name={project.name} lang={lang} />
                             </div>
-                            <figcaption data-reveal="rise" style={vars({ '--d': '200ms' })} className={`${ROW} mt-8`}>
+                            <figcaption data-reveal="rise" style={vars({ '--d': '200ms' })} className={`${ROW} mt-5 md:mt-8`}>
                               <div className="lg:col-span-5">{text}</div>
                             </figcaption>
                           </figure>
                         );
                       }
                       return (
-                        <figure key={shot.src} className="grid grid-cols-1 lg:grid-cols-12 gap-y-8 lg:gap-x-14 items-center">
+                        <figure key={shot.src} className="grid grid-cols-1 lg:grid-cols-12 gap-y-5 md:gap-y-8 lg:gap-x-14 items-center">
                           <div data-reveal="window" style={vars({ '--dx': '0px' })} className={`${small ? 'lg:col-span-6' : 'lg:col-span-8'} ${flip ? 'lg:order-2' : ''}`}>
                             <div style={small ? { maxWidth: shot.width + 2 } : undefined}>
                               <AppWindow shot={shot} name={project.name} lang={lang} zoom={!small} />
@@ -267,19 +296,12 @@ export function SoftwareCaseStudyPage() {
                 <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
                   <Words text={sr ? 'Kako smo to rešili' : 'How we solved it'} />
                 </h2>
-                <div className="mt-10 md:mt-14 border-t border-slate-200">
+                <div className="mt-6 md:mt-14 border-t border-slate-200">
                   {project.stories.map((story) => (
-                    <div key={story.title.sr} data-reveal="rise" className={`${ROW} py-8 md:py-10 border-b border-slate-200`}>
-                      <h3 className="lg:col-span-5 font-sans text-xl md:text-2xl font-semibold leading-snug tracking-[-0.01em] text-slate-900 text-balance">
-                        {story.title[lang]}
-                      </h3>
-                      <p className="lg:col-span-7 text-base md:text-lg leading-relaxed text-slate-600 text-pretty max-w-[62ch]">
-                        {story.text[lang]}
-                      </p>
-                    </div>
+                    <StoryRow key={story.title.sr} title={story.title[lang]} text={story.text[lang]} />
                   ))}
-                  <div data-reveal="rise" className={`${ROW} py-8 md:py-10`}>
-                    <h3 className="lg:col-span-5 font-sans text-xl md:text-2xl font-semibold leading-snug tracking-[-0.01em] text-slate-900">
+                  <div data-reveal="rise" className={`${ROW} gap-y-4 md:gap-y-6 pt-6 md:py-10`}>
+                    <h3 className="lg:col-span-5 font-sans text-lg md:text-2xl font-semibold leading-snug tracking-[-0.01em] text-slate-900">
                       {sr ? 'Tehnologije' : 'Technology'}
                     </h3>
                     <ul className="lg:col-span-7 flex flex-wrap gap-2">
@@ -300,16 +322,16 @@ export function SoftwareCaseStudyPage() {
                 <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
                   <Words text={sr ? 'Još softverskih projekata' : 'More software projects'} />
                 </h2>
-                <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+                <div className="mt-6 md:mt-14 grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6 lg:gap-8">
                   {others.map((other, i) => (
                     /* Otkrivanje je na omotaču, da ne pregazi prelaz senke na hover. */
                     <div key={other.slug} data-reveal="card" style={vars({ '--i': i })}>
                       <Link
                         to={`/softver/${other.slug}`}
                         onClick={() => trackCTAClick(`Softver: ${other.name}`, `softver_${project.slug}_ostali`, language)}
-                        className={`group flex flex-col h-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[border-color,box-shadow] duration-300 ease-out hover:border-slate-300 hover:shadow-[0_18px_40px_-16px_rgba(15,23,42,0.22)] ${FOCUS}`}
+                        className={`group flex flex-row md:flex-col h-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[border-color,box-shadow] duration-300 ease-out hover:border-slate-300 hover:shadow-[0_18px_40px_-16px_rgba(15,23,42,0.22)] ${FOCUS}`}
                       >
-                        <div className="fx-shot aspect-[4/3] sm:aspect-[16/9] overflow-hidden bg-slate-100 border-b border-slate-200">
+                        <div className="fx-shot w-28 sm:w-36 min-h-[5.5rem] flex-shrink-0 md:w-auto md:min-h-0 md:aspect-[16/9] overflow-hidden bg-slate-100 border-r md:border-r-0 md:border-b border-slate-200">
                           <img
                             src={other.cover.src}
                             width={other.cover.width}
@@ -319,14 +341,17 @@ export function SoftwareCaseStudyPage() {
                             loading="lazy"
                           />
                         </div>
-                        <div className="flex flex-col flex-1 p-6 md:p-8">
-                          <h3 className="font-sans text-2xl font-bold leading-tight tracking-[-0.02em] text-slate-900">{other.name}</h3>
-                          <p className={`${TYPE.small} mt-1`}>{other.client[lang]}</p>
-                          <p className={`${TYPE.body} mt-4 text-slate-700`}>{other.headline[lang]}</p>
-                          <span className="mt-auto pt-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-900 transition-colors duration-200 group-hover:text-indigo-700">
+                        <div className="flex flex-1 items-center gap-3 p-4 md:flex-col md:items-start md:gap-0 md:p-8">
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-sans text-xl md:text-2xl font-bold leading-tight tracking-[-0.02em] text-slate-900">{other.name}</h3>
+                            <p className={`${TYPE.small} mt-1`}>{other.client[lang]}</p>
+                            <p className={`${TYPE.body} hidden md:block mt-4 text-slate-700`}>{other.headline[lang]}</p>
+                          </div>
+                          <span className="hidden md:inline-flex pt-6 items-center gap-2 text-sm font-semibold text-slate-900 transition-colors duration-200 group-hover:text-indigo-700">
                             {sr ? 'Pogledajte projekat' : 'View the project'}
                             <ArrowRight className={ARROW} aria-hidden="true" />
                           </span>
+                          <ArrowRight className="md:hidden w-5 h-5 flex-shrink-0 text-slate-400" aria-hidden="true" />
                         </div>
                       </Link>
                     </div>

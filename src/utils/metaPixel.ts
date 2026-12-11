@@ -8,17 +8,13 @@
  * korak kroz stranicu nosi svoj event, od najšireg ka najužem, i kampanja se
  * optimizuje na onaj sloj koji trenutno ima dovoljno obima:
  *
- *   VideoStart         pustio klip                      (custom, bez vrednosti)
- *   AddToWishlist      odgledao 25%                     33 €
- *   AddToCart          odgledao 50%                     65 €
- *   CustomizeProduct   odgledao 75%                     130 €
- *   Search             odgledao 95%                     217 €
- *   InitiateCheckout   izabrao termin                   650 €
- *   Schedule           zakazao poziv (+ CAPI)           1300 €
- *   Contact            klik na telefon (analytics.ts)   bez vrednosti
- *
- * Ovo je ceo spisak: drugi delovi sajta Meti ne šalju ništa, a Metini
- * automatski eventi su isključeni u loaderu (root.tsx, autoConfig).
+ *   VideoStart         pustio klip                      (custom)
+ *   AddToWishlist      odgledao 25%
+ *   AddToCart          odgledao 50%
+ *   CustomizeProduct   odgledao 75%
+ *   Search             odgledao do kraja
+ *   InitiateCheckout   izabrao termin
+ *   Schedule           zakazao poziv                    (+ CAPI)
  *
  * Tačno jedan event po koraku — raniji `VideoProgress`, `VideoHalfWatched` i
  * `VideoWatchTime` slali su se uz standardne i time isti korak brojali dva do
@@ -285,4 +281,26 @@ async function sendToCapi(payload: Record<string, unknown>): Promise<void> {
   } catch {
     /* mreža pukla — browser event je već otišao */
   }
+}
+
+/**
+ * Vremenski prag gledanja — koristi se tamo gde plejer ne daje procenat
+ * (Vimeo iframe na dodirnom uređaju). 60s+ je po značenju blizu „pola klipa"
+ * i sme se koristiti kao cilj kampanje isto kao VideoHalfWatched.
+ */
+export function trackVideoWatchSeconds(clip: string, seconds: 30 | 60 | 120): void {
+  /* Vreme se preslikava na iste pragove piramide, da mobilni gledaoci ulaze
+     u isti sloj kao i oni kojima plejer daje procenat — isti event, isti
+     sloj, samo drugi izvor merenja (`basis`). */
+  const tierPercent = seconds === 120 ? 75 : seconds === 60 ? 50 : 25;
+  const tier = VIDEO_TIERS[tierPercent];
+  pixelTrack(tier.event, {
+    content_name: tier.label,
+    content_category: 'video',
+    clip,
+    basis: 'time',
+    seconds,
+    value: Math.round(LEAD_VALUE_EUR / tier.divisor),
+    currency: 'EUR',
+  });
 }

@@ -147,7 +147,7 @@ function ProcessStory({ sr, onBook }: { sr: boolean; onBook: () => void }) {
               <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
                 <Words text={sr ? 'Kako izgleda saradnja' : 'How we work together'} />
               </h2>
-              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 mt-4 md:mt-5 max-w-[48ch]`}>
+              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} hidden md:block text-slate-600 md:mt-5 max-w-[48ch]`}>
                 {sr
                   ? 'Od prvog poziva do softvera koji koristite svakog dana.'
                   : 'From the first call to software you use every day.'}
@@ -455,13 +455,14 @@ export function IzradaSajtaDetaljiPage() {
     }, 2500);
   };
 
-  /* Odvojeno zaglavlje sekcije: naslov levo, uvod desno na širem ekranu. */
+  /* Odvojeno zaglavlje sekcije: naslov levo, uvod desno na širem ekranu.
+     Na telefonu samo naslov: sivi uvod ispod naslova je tamo bio višak teksta. */
   const sectionHeader = (title: string, lead: string) => (
     <div className="grid md:grid-cols-12 gap-3 md:gap-12 items-end">
       <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900 md:col-span-7`}>
         <Words text={title} />
       </h2>
-      <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 md:col-span-5 max-w-[60ch]`}>
+      <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} hidden md:block text-slate-600 md:col-span-5 max-w-[60ch]`}>
         {lead}
       </p>
     </div>
@@ -499,7 +500,7 @@ export function IzradaSajtaDetaljiPage() {
             <h1 className={`${TYPE.display} fx-hero--words max-w-4xl mx-auto`}>
               <Words text={sr ? 'Softver po meri koji sređuje vaše poslovanje' : 'Custom software that brings order to your business'} />
             </h1>
-            <p className={`${TYPE.lead} fx-hero fx-hero--rise text-slate-600 mt-4 md:mt-6 max-w-2xl mx-auto`} style={vars({ '--fx-delay': '260ms' })}>
+            <p className={`${TYPE.lead} fx-hero fx-hero--rise hidden md:block text-slate-600 md:mt-6 max-w-2xl mx-auto`} style={vars({ '--fx-delay': '260ms' })}>
               {sr
                 ? 'Porudžbine, evidencija i procesi na jednom mestu, umesto papira, poruka i Excel tabela.'
                 : 'Orders, records and processes in one place, instead of paper, messages and spreadsheets.'}
@@ -518,8 +519,7 @@ export function IzradaSajtaDetaljiPage() {
               >
                 {/* Loop se vrti sa našeg domena, pun klip stiže sa Vimea na klik. */}
                 <ClipPlayer
-                  vimeoId="1254096306"
-                  fullSrcMobile="/videos/izrada-sajta-v2-full.mp4"
+                  vimeoId="1254626744"
                   loopSrc="/videos/izrada-sajta-v2-loop.mp4"
                   poster="/videos/izrada-sajta-v2-poster.webp"
                   title={sr ? 'AiSajt, razgovor sa timom' : 'AiSajt, a conversation with the team'}
@@ -551,7 +551,7 @@ export function IzradaSajtaDetaljiPage() {
             </div>
 
             <p
-              className={`${TYPE.small} fx-hero fx-hero--fade mt-5 md:mt-8`}
+              className={`${TYPE.small} fx-hero fx-hero--fade hidden md:block md:mt-8`}
               style={vars({ '--fx-delay': '900ms' })}
             >
               {sr ? 'Preko 50 isporučenih projekata u Srbiji i inostranstvu' : '50+ projects delivered in Serbia and abroad'}
@@ -568,7 +568,7 @@ export function IzradaSajtaDetaljiPage() {
               <h2 data-reveal="words" className={`${TYPE.h2} text-slate-900`}>
                 <Words text={sr ? 'Zakažite besplatan poziv sa našim timom' : 'Book a free call with our team'} />
               </h2>
-              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-600 mt-3 md:mt-5`}>
+              <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} hidden md:block text-slate-600 md:mt-5`}>
                 {sr
                   ? 'Izaberite termin, a mi vas zovemo tačno tada. Besplatno i bez obaveza.'
                   : 'Pick a time and we call you right then. Free, with no obligation.'}
@@ -582,7 +582,7 @@ export function IzradaSajtaDetaljiPage() {
               <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 md:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_16px_40px_-20px_rgba(15,23,42,0.2)]">
                 <div className="mb-5 md:mb-6">
                   <h3 className={TYPE.h3}>{sr ? 'Izaberite dan i vreme' : 'Choose a day and time'}</h3>
-                  <p className={`${TYPE.small} mt-1`}>
+                  <p className={`${TYPE.small} hidden md:block mt-1`}>
                     {sr ? 'Po beogradskom vremenu.' : 'Belgrade time.'}
                   </p>
                 </div>
@@ -638,11 +638,16 @@ export function IzradaSajtaDetaljiPage() {
                   alt="Strahinja Zekanović"
                   className="w-12 h-12 rounded-full object-cover object-top flex-shrink-0" loading="lazy" />
                 <span className="flex-1 min-w-0">
-                  <span className={`block ${TYPE.small}`}>
+                  <span className={`hidden md:block ${TYPE.small}`}>
                     {sr ? 'Radije biste odmah razgovarali?' : 'Would you rather talk right away?'}
                   </span>
-                  <span className="block text-base font-semibold text-slate-900">
-                    {sr ? `Pozovite Strahinju: ${NAP.phone.local}` : `Call Strahinja: ${NAP.phone.display}`}
+                  {/* Broj je nelomljiv: ili staje u isti red, ili ceo prelazi u sledeći. */}
+                  <span className="block text-base font-semibold leading-snug text-slate-900">
+                    {sr ? 'Pozovite Strahinju' : 'Call Strahinja'}
+                    <span className="hidden md:inline">:</span>{' '}
+                    <span className="block md:inline whitespace-nowrap tabular-nums">
+                      {sr ? NAP.phone.local : NAP.phone.display}
+                    </span>
                   </span>
                 </span>
                 <span className="flex-shrink-0 w-10 h-10 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center transition-colors duration-200 group-hover:bg-indigo-600 group-hover:text-white">
@@ -665,13 +670,17 @@ export function IzradaSajtaDetaljiPage() {
                 : 'Our latest projects: from a pastry shop and a retail store to an accounting firm.'
             )}
 
-            <div className="mt-10 md:mt-20 space-y-16 md:space-y-20 lg:space-y-36">
+            <div className="mt-8 md:mt-16 lg:mt-20 space-y-6 md:space-y-10 lg:space-y-36">
               {softwareProjects.map((project, i) => {
                 const flip = i % 2 === 1;
                 const to = `/softver/${project.slug}`;
                 const track = () => trackCTAClick(`Softver: ${project.name}`, 'izrada_sajta_detalji_softver', language);
                 return (
-                  <article key={project.slug} className="grid grid-cols-1 lg:grid-cols-12 gap-y-7 md:gap-y-10 lg:gap-x-14 items-center">
+                  <article
+                    key={project.slug}
+                    /* Ispod lg: kartica sa okvirom; snimak je njen gornji deo. */
+                    className="grid grid-cols-1 lg:grid-cols-12 lg:gap-x-14 items-center max-lg:rounded-2xl max-lg:border max-lg:border-slate-200 max-lg:bg-white max-lg:overflow-hidden max-lg:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_20px_40px_-28px_rgba(15,23,42,0.3)]"
+                  >
                     {/* Prozor aplikacije; manji snimak preko ugla, na strani teksta */}
                     <div
                       data-reveal="window"
@@ -682,7 +691,7 @@ export function IzradaSajtaDetaljiPage() {
                         to={to}
                         tabIndex={-1}
                         onClick={track}
-                        className="block rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04),0_32px_64px_-28px_rgba(15,23,42,0.35)] transition-shadow duration-300 ease-out hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_40px_80px_-28px_rgba(15,23,42,0.45)]"
+                        className="block bg-white overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200 lg:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_32px_64px_-28px_rgba(15,23,42,0.35)] transition-shadow duration-300 ease-out lg:hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_40px_80px_-28px_rgba(15,23,42,0.45)]"
                       >
                         <div className="flex items-center gap-3 px-4 h-10 border-b border-slate-200 bg-slate-50" aria-hidden="true">
                           <span className="flex gap-1.5 flex-shrink-0">
@@ -723,18 +732,20 @@ export function IzradaSajtaDetaljiPage() {
                     </div>
 
                     {/* Za koga, šta rešava, tri funkcije, dva broja */}
-                    <div className={`lg:col-span-5 ${flip ? 'lg:order-1' : ''}`}>
-                      <h3 data-reveal="rise" className="font-sans text-3xl md:text-4xl font-bold leading-tight tracking-[-0.02em] text-slate-900">
-                        {project.name}
+                    <div className={`p-5 sm:p-7 lg:p-0 lg:col-span-5 ${flip ? 'lg:order-1' : ''}`}>
+                      <h3 data-reveal="rise" className="font-sans text-[1.75rem] md:text-4xl font-bold leading-tight tracking-[-0.02em] text-slate-900">
+                        <Link to={to} tabIndex={-1} onClick={track} className="hover:text-indigo-700 transition-colors">
+                          {project.name}
+                        </Link>
                       </h3>
-                      <p data-reveal="rise" style={vars({ '--d': '80ms' })} className={`${TYPE.small} mt-2`}>
+                      <p data-reveal="rise" style={vars({ '--d': '80ms' })} className={`${TYPE.small} mt-1 md:mt-2`}>
                         {project.client[language]}
                       </p>
-                      <p data-reveal="rise" style={vars({ '--d': '160ms' })} className="mt-4 md:mt-5 text-lg md:text-xl leading-relaxed text-slate-700 text-pretty">
+                      <p data-reveal="rise" style={vars({ '--d': '160ms' })} className="mt-3 md:mt-5 text-[1.0625rem] md:text-xl leading-relaxed text-slate-700 text-pretty">
                         {project.headline[language]}
                       </p>
-                      {/* Na telefonu bez spiska funkcija: naslov, dva broja i link
-                          su dovoljni, a sve ostalo je na stranici projekta. */}
+                      {/* Na telefonu bez spiska funkcija i brojeva: naziv, jedna
+                          rečenica i dugme su dovoljni, ostalo je na stranici projekta. */}
                       <ul className="hidden md:block mt-6 space-y-3">
                         {project.features[language].map((feature, k) => (
                           <li key={feature} data-reveal="rise" style={vars({ '--d': `${240 + k * 80}ms` })} className="flex items-start gap-3">
@@ -745,7 +756,7 @@ export function IzradaSajtaDetaljiPage() {
                           </li>
                         ))}
                       </ul>
-                      <dl data-reveal="rise" style={vars({ '--d': '520ms' })} className="mt-6 md:mt-8 pt-5 md:pt-6 border-t border-slate-200 grid grid-cols-2 gap-6">
+                      <dl data-reveal="rise" style={vars({ '--d': '520ms' })} className="hidden md:grid mt-8 pt-6 border-t border-slate-200 grid-cols-2 gap-6">
                         {project.stats.slice(0, 2).map((stat) => (
                           <div key={stat.label.sr} className="flex flex-col-reverse justify-end">
                             <dt className="mt-1 text-sm leading-snug text-slate-500">{stat.label[language]}</dt>
@@ -753,7 +764,7 @@ export function IzradaSajtaDetaljiPage() {
                           </div>
                         ))}
                       </dl>
-                      <div data-reveal="rise" style={vars({ '--d': '600ms' })} className="mt-6 md:mt-8">
+                      <div data-reveal="rise" style={vars({ '--d': '600ms' })} className="mt-5 md:mt-8">
                         <Link to={to} onClick={track} className={`${BTN.secondary} w-full sm:w-auto`}>
                           {sr ? 'Pogledajte projekat' : 'View the project'}
                           <ArrowRight className={ARROW} aria-hidden="true" />
@@ -1075,7 +1086,7 @@ export function IzradaSajtaDetaljiPage() {
             </div>
             <div className="px-5 pb-4 border-b border-slate-100">
               <p className="text-base font-semibold text-slate-900">{sr ? 'Besplatan poziv sa timom' : 'A free call with the team'}</p>
-              <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+              <p className="hidden md:block text-sm text-slate-600 mt-1 leading-relaxed">
                 {sr ? 'Izaberite dan, a mi vas zovemo u terminu koji vam odgovara.' : 'Pick a day and we will call you at a time that suits you.'}
               </p>
             </div>

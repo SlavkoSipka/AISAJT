@@ -92,7 +92,7 @@ export function FunnelCta({ target, phonePlacement }: { target: BookTarget; phon
           <h2 data-reveal="words" className={`${TYPE.h2} text-white`}>
             <Words text={sr ? 'Recite nam kako vaša firma radi danas' : 'Tell us how your business runs today'} />
           </h2>
-          <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} text-slate-300 mt-3 md:mt-5 max-w-[56ch]`}>
+          <p data-reveal="rise" style={vars({ '--d': '220ms' })} className={`${TYPE.lead} hidden md:block text-slate-300 md:mt-5 max-w-[56ch]`}>
             {sr
               ? 'Na besplatnom pozivu vidimo šta ima smisla digitalizovati i kako bi izgledao vaš softver.'
               : 'On a free call we see what makes sense to digitize and what your software could look like.'}

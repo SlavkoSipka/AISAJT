@@ -68,11 +68,6 @@ window.__aisajtLoadPixel = function() {
   t.src=v;s=b.getElementsByTagName(e)[0];
   s.parentNode.insertBefore(t,s)}(window, document,'script',
   'https://connect.facebook.net/en_US/fbevents.js');
-  // Metini "automatski eventi" (SubscribedButtonClick na svaki klik i
-  // pogađanje Lead/Contact iz dugmadi) isključeni: svaki event na funnelu
-  // šaljemo sami, sa vrednošću, pa bi njihovi samo punili Events Manager šumom.
-  // Mora pre init-a da bi važilo.
-  fbq('set', 'autoConfig', false, '3600632330101047');
   fbq('init', '3600632330101047');
   fbq('track', 'PageView');
 };

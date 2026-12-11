@@ -108,12 +108,13 @@ interface ClipPlayerProps {
   /** Zove se kad posetilac pokrene klip. */
   onPlay?: () => void;
   /**
-   * Dužina punog klipa u sekundama. Potrebna kad plejer ne daje procenat
-   * (Vimeo iframe sa autoplay-om na dodirnom uređaju bez `fullSrcMobile`):
-   * tada se procenat računa iz proteklog vremena i javlja kroz `onProgress`,
-   * isto kao na ostalim putanjama.
+   * Zamena za procenat na putanji gde ga nema. Kad klip ide kao Vimeo iframe
+   * sa autoplay parametrom (dodirni uređaj bez `fullSrcMobile`), SDK se
+   * namerno ne pravi — kačenje na plejer tamo dira reprodukciju za koju je
+   * zvuk na tap mučno nameštan. Umesto procenta se javlja koliko je sekundi
+   * proteklo od pokretanja, dok je kartica u prvom planu.
    */
-  durationSec?: number;
+  onWatchSeconds?: (seconds: 30 | 60 | 120) => void;
 }
 
 export function ClipPlayer({
@@ -130,7 +131,7 @@ export function ClipPlayer({
   trackAs,
   onProgress,
   onPlay,
-  durationSec,
+  onWatchSeconds,
 }: ClipPlayerProps) {
   const fine = usePointerFine();
 
@@ -150,6 +151,11 @@ export function ClipPlayer({
     }
   }, [trackAs]);
 
+  /* Trenutak pokretanja — koristi se samo za vremenske pragove ispod. */
+  const startedAtRef = useRef<number | null>(null);
+  const secondsFiredRef = useRef<Set<number>>(new Set());
+  const onWatchSecondsRef = useRef(onWatchSeconds);
+  onWatchSecondsRef.current = onWatchSeconds;
 
 
   /* armed = Vimeo iframe je montiran; playing = pun klip je preuzeo ekran;
@@ -174,27 +180,28 @@ export function ClipPlayer({
      potrošilo gest. */
   const useNative = !fine && !!fullSrcMobile && nativeOk === true;
 
-  /* Kad plejer ne daje procenat (Vimeo iframe sa autoplay-om: telefon
-     kad fullSrcMobile fajl ne postoji ili se ne učita), procenat se računa iz
-     proteklog vremena i dužine klipa i šalje ISTIM putem kao pravi procenat.
-     Ranije su se tu slale fiksne sekunde (30/60/120) pod imenima 25/50/75%,
-     pa je "pola klipa" na telefonu značilo 60s od 280 — oko 21%.
+  /* Vremenski pragovi — samo kad procenta nema (iframe sa autoplay-om).
      Sat stoji dok je kartica u pozadini, da minimizovan telefon ne broji
-     kao gledanje. Pauzu unutar iframe-a ovaj put ne vidi. */
+     kao gledanje. */
   useEffect(() => {
-    if (!trackAs || !playing || !durationSec) return;
+    if (!trackAs || !playing) return;
     if (useNative || (fine && !direct)) return; /* te putanje daju pravi procenat */
 
     let elapsed = 0;
     const id = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       elapsed += 1;
-      reportPercent((elapsed / durationSec) * 100);
-      if (elapsed >= durationSec) window.clearInterval(id);
+      for (const step of [30, 60, 120] as const) {
+        if (elapsed >= step && !secondsFiredRef.current.has(step)) {
+          secondsFiredRef.current.add(step);
+          onWatchSecondsRef.current?.(step);
+        }
+      }
+      if (elapsed >= 120) window.clearInterval(id);
     }, 1000);
 
     return () => window.clearInterval(id);
-  }, [trackAs, playing, useNative, fine, direct, durationSec, reportPercent]);
+  }, [trackAs, playing, useNative, fine, direct]);
 
   const src =
     `https://player.vimeo.com/video/${vimeoId}` +
@@ -332,6 +339,7 @@ export function ClipPlayer({
     setPlaying(true);
     if (trackAs) {
       onPlay?.();
+      startedAtRef.current = Date.now();
     }
 
     if (useNative) {
