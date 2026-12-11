@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, ArrowRight, Mail } from 'lucide-react';
 import { trackLeadGeneration } from '../../utils/analytics';
 
@@ -11,12 +11,16 @@ declare global {
 
 export function ThankYouPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [showContent, setShowContent] = useState(false);
   const downloadTriggered = useRef(false);
   const leadTracked = useRef(false);
 
-  const userName = searchParams.get('name') || 'Korisnik';
+  /* Funnel (/izrada-sajta-detalji) šalje ime kroz router state, ne kroz URL —
+     pixel šalje ceo URL Meti, a ime tamo ne treba da završi. */
+  const routeState = location.state as { name?: string; metaScheduleSent?: boolean } | null;
+  const userName = routeState?.name || searchParams.get('name') || 'Korisnik';
   const source = searchParams.get('source') || 'contact_page';
   const language = searchParams.get('lang') || 'sr';
 
@@ -26,7 +30,8 @@ export function ThankYouPage() {
     trackLeadGeneration(
       source as 'contact_page' | 'home_page' | 'funnel_booking',
       userName,
-      language
+      language,
+      { skipMeta: routeState?.metaScheduleSent === true }
     );
 
     window.scrollTo(0, 0);

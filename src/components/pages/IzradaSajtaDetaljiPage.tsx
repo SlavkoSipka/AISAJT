@@ -451,7 +451,11 @@ export function IzradaSajtaDetaljiPage() {
       trackFormError('funnel_booking', language, String(error));
     }
     setTimeout(() => {
-      navigate(`/thank-you?name=${encodeURIComponent(fullName)}&source=funnel_booking&lang=${language}`);
+      /* Ime ide kroz state (ne URL), a metaScheduleSent javlja thank-you
+         stranici da je Meta već dobila `Schedule`, pa ne šalje i `Lead`. */
+      navigate(`/thank-you?source=funnel_booking&lang=${language}`, {
+        state: { name: fullName, metaScheduleSent: true },
+      });
     }, 2500);
   };
 

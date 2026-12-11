@@ -53,8 +53,9 @@ if (${HOSTNAME_GUARD} && ${HAS_CONSENT}) {
 
 // Meta Pixel se NE pali na celom sajtu — vozi samo /izrada-sajta-detalji,
 // odredišnu stranicu Instagram kampanja. Zato ovde stoji samo definicija
-// loadera; poziva ga useMetaPixel() sa te stranice, pošto su i pristanak i
-// ruta uslov. Prethodni pixel (1206162938252666) je uklonjen na zahtev
+// loadera; poziva ga useMetaPixel() sa te stranice. Za razliku od GA/GTM/
+// HubSpot-a ne čeka "Prihvati" — radi za sve osim onih koji kliknu "Odbij"
+// (odluka vlasnika, vidi pixelAllowed() u utils/metaPixel.ts). Prethodni pixel (1206162938252666) je uklonjen na zahtev
 // vlasnika — više se ne učitava nigde.
 const META_PIXEL_SCRIPT = `
 window.__aisajtLoadPixel = function() {

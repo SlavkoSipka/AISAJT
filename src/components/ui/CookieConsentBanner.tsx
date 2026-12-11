@@ -41,6 +41,9 @@ export function CookieConsentBanner() {
 
   const handleReject = () => {
     storeConsent('rejected');
+    // Meta Pixel na funnelu radi i pre odgovora na baner; ko odbije, gasi se
+    // odmah (Metin consent API — pixel posle ovoga ne šalje ništa).
+    window.fbq?.('consent', 'revoke');
     setVisible(false);
   };
 
@@ -65,7 +68,7 @@ export function CookieConsentBanner() {
         <div className="text-xs sm:text-sm text-gray-700 leading-snug sm:leading-relaxed flex-1 min-w-0 space-y-1">
           <p className="font-semibold text-gray-900">Kolačići na ovom sajtu</p>
           <p>
-            Analitiku, marketing i obrasce ne aktiviramo dok se ne saglasite.{' '}
+            Analitiku i obrasce ne aktiviramo dok se ne saglasite. Meta Pixel koristimo za merenje oglasa, a možete ga isključiti klikom na „Odbij“.{' '}
             <button
               type="button"
               onClick={() => setDetailsOpen((o) => !o)}
@@ -78,8 +81,9 @@ export function CookieConsentBanner() {
           {detailsOpen && (
             <p>
               Neophodni kolačići za rad sajta se uvek koriste. Kolačiće za <strong>analitiku</strong> (Google
-              Analytics), <strong>marketing</strong> (Meta Pixel) i <strong>funkcionalnost obrazaca</strong>{' '}
-              (HubSpot) ne aktiviramo dok se ne saglasite. Svoj izbor kasnije možete promeniti brisanjem
+              Analytics) i <strong>funkcionalnost obrazaca</strong> (HubSpot) ne aktiviramo dok se ne saglasite.{' '}
+              <strong>Marketing</strong> (Meta Pixel) koristimo za merenje oglasa i on radi dok ga ne isključite
+              klikom na „Odbij“. Svoj izbor kasnije možete promeniti brisanjem
               kolačića/podataka sajta u podešavanjima pretraživača. Detalje o obradi podataka potražite u našoj{' '}
               <Link to="/privacy" className="underline text-violet-600 hover:text-violet-700 font-medium">
                 Politici privatnosti

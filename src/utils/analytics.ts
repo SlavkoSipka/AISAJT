@@ -85,7 +85,11 @@ const LEAD_SOURCE_LABELS: Record<string, string> = {
 export const trackLeadGeneration = (
   source: 'contact_page' | 'home_page' | 'funnel_booking',
   userName: string,
-  language: string
+  language: string,
+  /* skipMeta: konverzija je već poslata Meti kao `Schedule` (funnel
+     /izrada-sajta-detalji), pa ovde ide samo GA — inače bi jedno
+     zakazivanje u Meti bilo dve konverzije. */
+  opts: { skipMeta?: boolean } = {}
 ) => {
   if (isLocalhost()) return;
 
@@ -119,14 +123,16 @@ export const trackLeadGeneration = (
   });
 
   // Meta Pixel (Facebook Ads) - Standard Event
-  trackFBEvent('Lead', {
-    content_name: `${sourceLabel} Submission`,
-    content_category: 'Lead Generation - Tier 1',
-    value: leadValue,
-    currency: 'EUR',
-    lead_source: source,
-    status: 'success'
-  });
+  if (!opts.skipMeta) {
+    trackFBEvent('Lead', {
+      content_name: `${sourceLabel} Submission`,
+      content_category: 'Lead Generation - Tier 1',
+      value: leadValue,
+      currency: 'EUR',
+      lead_source: source,
+      status: 'success'
+    });
+  }
 
   // Google Ads Conversion Tracking
   trackGoogleAdsConversion('funnel_lead', leadValue);

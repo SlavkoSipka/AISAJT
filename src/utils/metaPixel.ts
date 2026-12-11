@@ -9,10 +9,10 @@
  * optimizuje na onaj sloj koji trenutno ima dovoljno obima:
  *
  *   VideoStart         pustio klip                      (custom, bez vrednosti)
- *   AddToWishlist      odgledao 25%                     33 €
- *   AddToCart          odgledao 50%                     65 €
- *   CustomizeProduct   odgledao 75%                     130 €
- *   Search             odgledao 95%                     217 €
+ *   Video25            odgledao 25%                     (custom) 33 €
+ *   Video50            odgledao 50%                     (custom) 65 €
+ *   Video75            odgledao 75%                     (custom) 130 €  ← cilj kampanje
+ *   Video95            odgledao 95%                     (custom) 217 €
  *   InitiateCheckout   izabrao termin                   650 €
  *   Schedule           zakazao poziv (+ CAPI)           1300 €
  *   Contact            klik na telefon (analytics.ts)   bez vrednosti
@@ -22,13 +22,12 @@
  *
  * Tačno jedan event po koraku — raniji `VideoProgress`, `VideoHalfWatched` i
  * `VideoWatchTime` slali su se uz standardne i time isti korak brojali dva do
- * tri puta. Standardni su zadržani jer se biraju kao cilj kampanje odmah, dok
- * custom event Meta prvo mora da primi i obradi da bi se uopšte pojavio u
- * listi. `VideoStart` je ostao custom jer nijedan standardni event ne pokriva
- * "pustio klip", pa nema šta da duplira.
+ * tri puta. Video pragovi su sada custom (Video25…Video95) jer kampanja sa
+ * ciljem Leads ne može da izabere standardne "prodajne" evente — vidi
+ * VIDEO_TIERS ispod.
  */
 
-import { CONSENT_STORAGE_KEY } from './consent';
+import { getStoredConsent } from './consent';
 
 const PIXEL_ID = '3600632330101047';
 
@@ -48,26 +47,28 @@ function isLocalhost(): boolean {
   return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
 }
 
-function hasConsent(): boolean {
-  try {
-    return localStorage.getItem(CONSENT_STORAGE_KEY) === 'accepted';
-  } catch {
-    return false;
-  }
+/**
+ * Pixel radi za sve posetioce osim onih koji su na baneru kliknuli "Odbij".
+ * Odluka vlasnika: ranije je čekao "Prihvati", pa većina ads saobraćaja (koja
+ * baner samo ignoriše) Meti nije slala ništa i kampanja nije imala iz čega da
+ * uči. Ko eksplicitno odbije — ne prati se (vidi handleReject u banneru).
+ */
+function pixelAllowed(): boolean {
+  return getStoredConsent() !== 'rejected';
 }
 
 /**
- * Pali pixel — samo ako je posetilac pristao i nismo na localhostu.
+ * Pali pixel — osim ako je posetilac odbio kolačiće ili smo na localhostu.
  * Idempotentno je (loader iz root.tsx čuva svoj `__aisajtPixelLoaded`),
  * pa se sme zvati i pri montiranju stranice i posle pristanka.
  */
 export function loadPixel(): void {
-  if (isLocalhost() || !hasConsent()) return;
+  if (isLocalhost() || !pixelAllowed()) return;
   (window as unknown as { __aisajtLoadPixel?: () => void }).__aisajtLoadPixel?.();
 }
 
 export function pixelReady(): boolean {
-  return !isLocalhost() && hasConsent() && typeof window !== 'undefined' && !!window.fbq;
+  return !isLocalhost() && pixelAllowed() && typeof window !== 'undefined' && !!window.fbq;
 }
 
 /**
@@ -136,33 +137,33 @@ export async function pixelAdvancedMatch(input: {
 /* ── Sloj 1: signali namere ─────────────────────────────────────────────── */
 
 /**
- * Piramida gledanosti: svaki prag klipa nosi svoj STANDARDNI Meta event.
+ * Piramida gledanosti: svaki prag klipa nosi svoj CUSTOM Meta event.
  *
- * Zašto standardni, a ne custom: custom event Meta mora prvo da primi i
- * obradi da bi se uopšte pojavio u listi za Custom Conversions, pa se do
- * tada ne može izabrati kao cilj kampanje. Standardni su u toj listi od
- * prvog dana. Imena su Metina fiksna (AddToWishlist/AddToCart/…) i njihovo
- * doslovno značenje ovde ne igra ulogu — algoritam uči iz signala, ne iz
- * imena; `content_name` nosi ljudski čitljiv opis za izveštaje.
+ * Zašto custom, a ne standardni (ranije AddToWishlist/AddToCart/
+ * CustomizeProduct/Search): kampanja ima cilj Leads, a tamo Meta dozvoljava
+ * samo lead evente (Schedule, Lead, Contact…) i custom evente — "prodajni"
+ * standardni eventi su sivi i ne mogu se izabrati ni direktno ni kroz custom
+ * konverziju. Custom event se pojavi u listi čim ga Meta prvi put primi.
  *
- * Svaki naredni prag je uži i vredniji, pa kampanja može da bira sloj koji
- * trenutno ima dovoljno obima:
+ * Budžet (25 €/dan) i malo tržište znače da zakazivanja nikad neće biti
+ * dovoljno za učenje, pa se kampanja optimizuje na Video75 — najdublji
+ * signal kojeg ima dovoljno. Ako ga bude premalo, spustiti se na Video50.
  *
- *   25%  AddToWishlist      najširi, tek zagrejan
- *   50%  AddToCart          gledalac, ne prolaznik
- *   75%  CustomizeProduct   odgledao skoro sve
- *   95%  Search             odgledao do kraja, najuži
+ *   25%  Video25   najširi, tek zagrejan
+ *   50%  Video50   gledalac, ne prolaznik
+ *   75%  Video75   odgledao skoro sve — cilj kampanje
+ *   95%  Video95   odgledao do kraja, najuži
  */
 const VIDEO_TIERS = {
-  25: { event: 'AddToWishlist', label: 'Odgledao 25% klipa', divisor: 40 },
-  50: { event: 'AddToCart', label: 'Odgledao 50% klipa', divisor: 20 },
-  75: { event: 'CustomizeProduct', label: 'Odgledao 75% klipa', divisor: 10 },
-  95: { event: 'Search', label: 'Odgledao klip do kraja', divisor: 6 },
+  25: { event: 'Video25', label: 'Odgledao 25% klipa', divisor: 40 },
+  50: { event: 'Video50', label: 'Odgledao 50% klipa', divisor: 20 },
+  75: { event: 'Video75', label: 'Odgledao 75% klipa', divisor: 10 },
+  95: { event: 'Video95', label: 'Odgledao klip do kraja', divisor: 6 },
 } as const;
 
 export function trackVideoProgress(clip: string, percent: 25 | 50 | 75 | 95): void {
   const tier = VIDEO_TIERS[percent];
-  pixelTrack(tier.event, {
+  pixelTrackCustom(tier.event, {
     content_name: tier.label,
     content_category: 'video',
     clip,
@@ -207,12 +208,11 @@ export const LEAD_VALUE_EUR = 1300;
 /**
  * Zakazivanje uspešno poslato — jedina konverzija koju ovaj modul šalje.
  *
- * Namerno ide samo `Schedule`, bez `Lead`: posle zakazivanja stranica prelazi
- * na /thank-you, gde postojeći trackLeadGeneration() već šalje svoj `Lead`.
- * Kako je to SPA prelaz, `fbq` ostaje u memoriji i taj event stvarno ode —
- * pa bi `Lead` i odavde značio dve konverzije po jednom zakazivanju, uz dve
- * različite vrednosti. `Schedule` se šalje odavde jer je ovo poslednja tačka
- * u kojoj je pixel sigurno na stranici.
+ * Ide samo `Schedule`, bez `Lead`. Posle zakazivanja stranica prelazi na
+ * /thank-you sa `metaScheduleSent: true` u router state-u, pa tamošnji
+ * trackLeadGeneration() šalje samo GA, a Meti ne šalje `Lead` — jedno
+ * zakazivanje = jedna konverzija u Meti. `Schedule` se šalje odavde jer je
+ * ovo poslednja tačka u kojoj je pixel sigurno na stranici.
  *
  * Za cilj kampanje koristiti `Schedule`, ne `Lead`.
  */
