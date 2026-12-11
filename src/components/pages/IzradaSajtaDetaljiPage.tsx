@@ -452,7 +452,8 @@ export function IzradaSajtaDetaljiPage() {
     }
     setTimeout(() => {
       /* Ime ide kroz state (ne URL), a metaScheduleSent javlja thank-you
-         stranici da je Meta već dobila `Schedule`, pa ne šalje i `Lead`. */
+         stranici da je Meta već dobila konverziju zakazivanja (privremeno
+         `Lead`, vidi utils/metaPixel.ts), pa ne šalje svoju. */
       navigate(`/thank-you?source=funnel_booking&lang=${language}`, {
         state: { name: fullName, metaScheduleSent: true },
       });
@@ -534,10 +535,9 @@ export function IzradaSajtaDetaljiPage() {
                   trackAs="hero-glavni-klip"
                   onPlay={handleVideoStart}
                   onProgress={(pct) => trackVideoProgress('hero-glavni-klip', pct)}
-                  /* 3:26 — mora da prati Vimeo klip i v2 fajlove iznad. Pri zameni klipa
-                     praviti fajlove pod NOVIM imenom (keš na /videos traje 30 dana)
-                     i promeniti i ovu brojku, inače procenti gledanja lažu. */
-                  durationSec={206}
+                  /* Procenti gledanja stižu iz samog Vimeo plejera, pa ovde nema
+                     dužine klipa koju treba menjati. Pri zameni klipa praviti loop
+                     i poster pod NOVIM imenom (keš na /videos traje 30 dana). */
                 />
               </div>
             </div>

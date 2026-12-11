@@ -9,7 +9,7 @@
  * DEDUPLIKACIJA: browser i server šalju isti `event_id` za istu konverziju.
  * Meta po tom ključu spaja dva dolaska u jednu konverziju — bez toga bi
  * svako zakazivanje bilo izbrojano dvaput. `event_name` mora da se poklopi
- * isto (oba šalju 'Schedule').
+ * isto (oba šalju isti naziv — privremeno 'Lead', vidi utils/metaPixel.ts).
  *
  * POTPIS HANDLERA: (req, res), Node stil — isti kao gsc-query.ts. Nije stvar
  * ukusa: funkcije ovog projekta pisane u Web stilu (Request → Response) na

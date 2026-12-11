@@ -40,6 +40,8 @@ type VimeoPlayer = {
 let sdkPromise: Promise<VimeoNs> | null = null;
 let preconnected = false;
 
+const VIMEO_ORIGIN = 'https://player.vimeo.com';
+
 /** DNS + TLS ka Vimeo hostovima se otvara unapred, da klik ne ceka rukovanje. */
 function preconnectVimeo() {
   if (preconnected || typeof document === 'undefined') return;
@@ -107,13 +109,6 @@ interface ClipPlayerProps {
   onProgress?: (percent: 25 | 50 | 75 | 95) => void;
   /** Zove se kad posetilac pokrene klip. */
   onPlay?: () => void;
-  /**
-   * Dužina punog klipa u sekundama. Potrebna kad plejer ne daje procenat
-   * (Vimeo iframe sa autoplay-om na dodirnom uređaju bez `fullSrcMobile`):
-   * tada se procenat računa iz proteklog vremena i javlja kroz `onProgress`,
-   * isto kao na ostalim putanjama.
-   */
-  durationSec?: number;
 }
 
 export function ClipPlayer({
@@ -130,7 +125,6 @@ export function ClipPlayer({
   trackAs,
   onProgress,
   onPlay,
-  durationSec,
 }: ClipPlayerProps) {
   const fine = usePointerFine();
 
@@ -174,27 +168,43 @@ export function ClipPlayer({
      potrošilo gest. */
   const useNative = !fine && !!fullSrcMobile && nativeOk === true;
 
-  /* Kad plejer ne daje procenat (Vimeo iframe sa autoplay-om: telefon
-     kad fullSrcMobile fajl ne postoji ili se ne učita), procenat se računa iz
-     proteklog vremena i dužine klipa i šalje ISTIM putem kao pravi procenat.
-     Ranije su se tu slale fiksne sekunde (30/60/120) pod imenima 25/50/75%,
-     pa je "pola klipa" na telefonu značilo 60s od 280 — oko 21%.
-     Sat stoji dok je kartica u pozadini, da minimizovan telefon ne broji
-     kao gledanje. Pauzu unutar iframe-a ovaj put ne vidi. */
+  /* Iframe sa autoplay-om (telefon bez fullSrcMobile, i desktop kad SDK ne
+     prođe): procenat stiže pravo iz Vimeo plejera, preko njegovog postMessage
+     API-ja — plejer javi `ready`, mi se prijavimo na `timeupdate`. Samo
+     slušamo, plejerom ne upravljamo, pa ovo ne dira gest ni zvuk.
+
+     timeupdate stiže samo dok klip stvarno ide: pauza, crn ekran ili greška
+     plejera = nema eventa. Ranije je ovde sat brojao sekunde od klika, pa je
+     "75%" na telefonu stizao i kad je posetilac pauzirao ili kad Vimeo nije
+     radio — a 75% je cilj kampanje, pa je Meta učila na ljudima koji nisu
+     gledali. Iframe se posle promene src-a (desktop → direct) ponovo učita i
+     ponovo javi `ready`, pa se prijava sama obnovi. */
   useEffect(() => {
-    if (!trackAs || !playing || !durationSec) return;
-    if (useNative || (fine && !direct)) return; /* te putanje daju pravi procenat */
+    if (!trackAs || !armed || !direct) return;
+    const el = iframeRef.current;
+    if (!el) return;
 
-    let elapsed = 0;
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      elapsed += 1;
-      reportPercent((elapsed / durationSec) * 100);
-      if (elapsed >= durationSec) window.clearInterval(id);
-    }, 1000);
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== VIMEO_ORIGIN || e.source !== el.contentWindow) return;
+      let data: unknown = e.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data);
+        } catch {
+          return;
+        }
+      }
+      const msg = data as { event?: string; data?: { percent?: number } } | null;
+      if (msg?.event === 'ready') {
+        el.contentWindow?.postMessage({ method: 'addEventListener', value: 'timeupdate' }, VIMEO_ORIGIN);
+      } else if (msg?.event === 'timeupdate' && typeof msg.data?.percent === 'number') {
+        reportPercent(msg.data.percent * 100);
+      }
+    };
 
-    return () => window.clearInterval(id);
-  }, [trackAs, playing, useNative, fine, direct, durationSec, reportPercent]);
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [trackAs, armed, direct, reportPercent]);
 
   const src =
     `https://player.vimeo.com/video/${vimeoId}` +

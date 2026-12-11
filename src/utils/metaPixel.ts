@@ -1,6 +1,16 @@
 /**
  * Meta Pixel — samo za /izrada-sajta-detalji (odredište Instagram kampanja).
  *
+ * ⚠️ PRIVREMENO OBRNUTO (11.12.2026, odluka vlasnika):
+ *   - 75% videa šalje standardni `Schedule` (umesto custom `Video75`),
+ *   - pravo zakazivanje šalje `Lead` (umesto `Schedule`), i preko CAPI.
+ * Razlog: kampanja (cilj Leads) već ima `Schedule` izabran kao konverziju, a
+ * novi custom `Video75` Meta još nije prikazala u listi — ovako kampanja
+ * odmah uči na 75% gledanja. U Ads Manageru "Schedule" = odgledao 75%,
+ * "Lead" = stvarno zakazan poziv. Vraćanje: u VIDEO_TIERS za 75 staviti
+ * `event: 'Video75', standard: false`, a u trackBookingCompleted `'Lead'` →
+ * `'Schedule'` (na oba mesta), pa u kampanji izabrati odgovarajući event.
+ *
  * Zašto piramida umesto jednog "zakazano" eventa: Meta traži oko 50 konverzija
  * nedeljno po ad setu da ad set izađe iz faze učenja. Kod poslova ovog reda
  * veličine zakazanih poziva toliko nikad nema, pa bi optimizacija samo na njih
@@ -11,10 +21,10 @@
  *   VideoStart         pustio klip                      (custom, bez vrednosti)
  *   Video25            odgledao 25%                     (custom) 33 €
  *   Video50            odgledao 50%                     (custom) 65 €
- *   Video75            odgledao 75%                     (custom) 130 €  ← cilj kampanje
+ *   Schedule           odgledao 75%  (PRIVREMENO)       130 €  ← cilj kampanje
  *   Video95            odgledao 95%                     (custom) 217 €
  *   InitiateCheckout   izabrao termin                   650 €
- *   Schedule           zakazao poziv (+ CAPI)           1300 €
+ *   Lead               zakazao poziv (+ CAPI, PRIVREMENO) 1300 €
  *   Contact            klik na telefon (analytics.ts)   bez vrednosti
  *
  * Ovo je ceo spisak: drugi delovi sajta Meti ne šalju ništa, a Metini
@@ -146,24 +156,25 @@ export async function pixelAdvancedMatch(input: {
  * konverziju. Custom event se pojavi u listi čim ga Meta prvi put primi.
  *
  * Budžet (25 €/dan) i malo tržište znače da zakazivanja nikad neće biti
- * dovoljno za učenje, pa se kampanja optimizuje na Video75 — najdublji
+ * dovoljno za učenje, pa se kampanja optimizuje na 75% gledanja — najdublji
  * signal kojeg ima dovoljno. Ako ga bude premalo, spustiti se na Video50.
  *
  *   25%  Video25   najširi, tek zagrejan
  *   50%  Video50   gledalac, ne prolaznik
- *   75%  Video75   odgledao skoro sve — cilj kampanje
+ *   75%  Schedule  odgledao skoro sve — cilj kampanje (PRIVREMENO, inače Video75)
  *   95%  Video95   odgledao do kraja, najuži
  */
 const VIDEO_TIERS = {
-  25: { event: 'Video25', label: 'Odgledao 25% klipa', divisor: 40 },
-  50: { event: 'Video50', label: 'Odgledao 50% klipa', divisor: 20 },
-  75: { event: 'Video75', label: 'Odgledao 75% klipa', divisor: 10 },
-  95: { event: 'Video95', label: 'Odgledao klip do kraja', divisor: 6 },
+  25: { event: 'Video25', standard: false, label: 'Odgledao 25% klipa', divisor: 40 },
+  50: { event: 'Video50', standard: false, label: 'Odgledao 50% klipa', divisor: 20 },
+  /* PRIVREMENO: 75% ide kao standardni Schedule (vidi zaglavlje fajla). */
+  75: { event: 'Schedule', standard: true, label: 'Odgledao 75% klipa', divisor: 10 },
+  95: { event: 'Video95', standard: false, label: 'Odgledao klip do kraja', divisor: 6 },
 } as const;
 
 export function trackVideoProgress(clip: string, percent: 25 | 50 | 75 | 95): void {
   const tier = VIDEO_TIERS[percent];
-  pixelTrackCustom(tier.event, {
+  const params = {
     content_name: tier.label,
     content_category: 'video',
     clip,
@@ -171,7 +182,12 @@ export function trackVideoProgress(clip: string, percent: 25 | 50 | 75 | 95): vo
     /* Što dalje u klipu, to bliže zakazivanju — vrednost raste po pragu. */
     value: Math.round(LEAD_VALUE_EUR / tier.divisor),
     currency: 'EUR',
-  });
+  };
+  if (tier.standard) {
+    pixelTrack(tier.event, params);
+  } else {
+    pixelTrackCustom(tier.event, params);
+  }
 }
 
 /* ── Sloj 2: mikro-konverzije ───────────────────────────────────────────── */
@@ -208,13 +224,12 @@ export const LEAD_VALUE_EUR = 1300;
 /**
  * Zakazivanje uspešno poslato — jedina konverzija koju ovaj modul šalje.
  *
- * Ide samo `Schedule`, bez `Lead`. Posle zakazivanja stranica prelazi na
- * /thank-you sa `metaScheduleSent: true` u router state-u, pa tamošnji
- * trackLeadGeneration() šalje samo GA, a Meti ne šalje `Lead` — jedno
- * zakazivanje = jedna konverzija u Meti. `Schedule` se šalje odavde jer je
- * ovo poslednja tačka u kojoj je pixel sigurno na stranici.
- *
- * Za cilj kampanje koristiti `Schedule`, ne `Lead`.
+ * PRIVREMENO ide kao `Lead` (ne `Schedule` — taj sada nosi 75% videa, vidi
+ * zaglavlje fajla). Posle zakazivanja stranica prelazi na /thank-you sa
+ * `metaScheduleSent: true` u router state-u, pa tamošnji trackLeadGeneration()
+ * šalje samo GA, a Meti NE šalje svoj `Lead` — inače bi jedno zakazivanje
+ * bilo dva Lead-a. Event se šalje odavde jer je ovo poslednja tačka u kojoj
+ * je pixel sigurno na stranici.
  */
 export function trackBookingCompleted(
   slotAt: string,
@@ -223,7 +238,7 @@ export function trackBookingCompleted(
   const eventId = newEventId();
 
   pixelTrack(
-    'Schedule',
+    'Lead', // PRIVREMENO (bilo 'Schedule') — vidi zaglavlje fajla
     {
       content_name: 'Zakazan poziv',
       content_category: 'booking',
@@ -237,7 +252,7 @@ export function trackBookingCompleted(
   /* Isti event i sa servera, pod istim event_id — Meta ih spaja u jednu
      konverziju, a ona stigne i kad browser event blokira ad blocker. */
   void sendToCapi({
-    event_name: 'Schedule',
+    event_name: 'Lead', // mora isto kao browser event iznad, zbog spajanja po event_id
     event_id: eventId,
     value: LEAD_VALUE_EUR,
     currency: 'EUR',
