@@ -217,6 +217,7 @@ export async function submitFunnelForm(data: {
   email: string;
   phone: string;
   message?: string; // budžet (opciono)
+  company?: string; // naziv firme (opciono) — standardno HubSpot polje "Company name"
   termin?: string;  // izabrani termin iz kalendara, npr. "pon 25. avg u 14:00"
   source?: BookingSource; // sa koje stranice je lead došao
 }): Promise<{ success: boolean; message?: string }> {
@@ -234,6 +235,9 @@ export async function submitFunnelForm(data: {
   if (data.message) {
     fields.message = data.message;
     fields.budget = data.message; // i kao "budget" da se prosledi u HubSpot i u email
+  }
+  if (data.company) {
+    fields.company = data.company;
   }
   if (data.termin) {
     fields.termin = data.termin;

@@ -426,11 +426,12 @@ export function IzradaSajtaDetaljiPage() {
 
   /* Termin je već upisan u Supabase; ovde samo šaljemo lead u HubSpot i
      vodimo korisnika na thank-you stranicu. */
-  const handleBooked = async ({ firstName, lastName, phone, email, slotAt }: {
+  const handleBooked = async ({ firstName, lastName, phone, email, company, slotAt }: {
     firstName: string;
     lastName: string;
     phone: string;
     email: string;
+    company: string;
     slotAt: string;
   }) => {
     const fullName = `${firstName} ${lastName}`.trim();
@@ -444,7 +445,7 @@ export function IzradaSajtaDetaljiPage() {
     trackBookingCompleted(slotAt, { email, phone, firstName, lastName });
 
     try {
-      await submitFunnelForm({ name: fullName, email, phone, termin: formatBookingSlot(slotAt), source: 'izrada-sajta-detalji' });
+      await submitFunnelForm({ name: fullName, email, phone, company, termin: formatBookingSlot(slotAt), source: 'izrada-sajta-detalji' });
       trackCTAClick('Booking Form Submit', 'izrada_sajta_detalji_form', language);
     } catch (error) {
       /* Rezervacija je sačuvana i bez HubSpot-a, ne prekidamo korisnika. */
@@ -598,6 +599,7 @@ export function IzradaSajtaDetaljiPage() {
                   theme="light"
                   source="izrada-sajta-detalji"
                   onSlotPicked={handleSlotPicked}
+                  askCompany
                 />
               </div>
             </div>

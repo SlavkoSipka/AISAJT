@@ -17,6 +17,8 @@ interface BookingCalendarProps {
     lastName: string;
     phone: string;
     email: string;
+    /** Naziv firme, opciono — ide samo u HubSpot i mejl, ne u bazu termina. */
+    company: string;
     slotAt: string;
   }) => void | Promise<void>;
   /** Klik na dan u plutajućem widgetu — bira prvi sledeći takav dan.
@@ -31,6 +33,8 @@ interface BookingCalendarProps {
   source: BookingSource;
   /** Izabran termin — mikro-konverzija, pre nego što se forma pošalje. */
   onSlotPicked?: (slotAt: string) => void;
+  /** Prikaži opciono polje "Naziv firme" (za sada samo na funnelu). */
+  askCompany?: boolean;
 }
 
 /* Tailwind ne ume da izvede klase u runtime-u, pa idu kao pune vrednosti. */
@@ -188,7 +192,7 @@ function belgradeTime(iso: string): string {
   }).format(new Date(iso));
 }
 
-export function BookingCalendar({ language, onBooked, preselectWeekday, accent = 'pink', theme = 'dark', source, onSlotPicked }: BookingCalendarProps) {
+export function BookingCalendar({ language, onBooked, preselectWeekday, accent = 'pink', theme = 'dark', source, onSlotPicked, askCompany = false }: BookingCalendarProps) {
   const c = ACCENTS[accent];
   const t = THEMES[theme];
   const sr = language === 'sr';
@@ -202,7 +206,7 @@ export function BookingCalendar({ language, onBooked, preselectWeekday, accent =
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [triedSubmit, setTriedSubmit] = useState(false);
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', company: '' });
 
   const daysRowRef = useRef<HTMLDivElement>(null);
   /* Red dana je proskrolovan do kraja: tada desna ivica više ne bledi. */
@@ -347,6 +351,7 @@ export function BookingCalendar({ language, onBooked, preselectWeekday, accent =
       lastName: form.lastName,
       phone: form.phone,
       email: form.email,
+      company: form.company.trim(),
       slotAt: selectedSlot,
     });
   };
@@ -475,6 +480,19 @@ export function BookingCalendar({ language, onBooked, preselectWeekday, accent =
           aria-label={sr ? 'Email (opciono)' : 'Email (optional)'}
           className={inputClass(false)}
         />
+
+        {askCompany && (
+          <input
+            type="text"
+            name="company"
+            autoComplete="organization"
+            value={form.company}
+            onChange={(e) => setForm({ ...form, company: e.target.value })}
+            placeholder={sr ? 'Naziv firme (opciono)' : 'Company name (optional)'}
+            aria-label={sr ? 'Naziv firme (opciono)' : 'Company name (optional)'}
+            className={inputClass(false)}
+          />
+        )}
 
         {triedSubmit && (!form.firstName.trim() || !form.lastName.trim() || !form.phone.trim()) && (
           <p className={`text-sm ${t.error}`}>
