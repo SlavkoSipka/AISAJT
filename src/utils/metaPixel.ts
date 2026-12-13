@@ -1,15 +1,14 @@
 /**
  * Meta Pixel — samo za /izrada-sajta-detalji (odredište Instagram kampanja).
  *
- * ⚠️ PRIVREMENO OBRNUTO (11.12.2026, odluka vlasnika):
- *   - 75% videa šalje standardni `Schedule` (umesto custom `Video75`),
- *   - pravo zakazivanje šalje `Lead` (umesto `Schedule`), i preko CAPI.
- * Razlog: kampanja (cilj Leads) već ima `Schedule` izabran kao konverziju, a
- * novi custom `Video75` Meta još nije prikazala u listi — ovako kampanja
- * odmah uči na 75% gledanja. U Ads Manageru "Schedule" = odgledao 75%,
- * "Lead" = stvarno zakazan poziv. Vraćanje: u VIDEO_TIERS za 75 staviti
- * `event: 'Video75', standard: false`, a u trackBookingCompleted `'Lead'` →
- * `'Schedule'` (na oba mesta), pa u kampanji izabrati odgovarajući event.
+ * ⚠️ ŠTA JE `Schedule` ZNAČIO KADA (kampanja uči na `Schedule`, pa ovo
+ *    određuje kako se čita kolona Results u Ads Manageru):
+ *   - do 11.12.2026 19:49   pravo zakazivanje
+ *   - 11.12. 19:49 – 13.12. 23:00   odgledao 75% videa
+ *   - od 13.12.2026 ~23:00 (sada)   izabrao termin u kalendaru, jednom po
+ *     posetiocu (trackBookingStarted)
+ * Pravo zakazivanje od 11.12. šalje `Lead` (+ CAPI). Odluka vlasnika: ne
+ * pravi se nova kampanja, menja se samo šta šalje `Schedule`.
  *
  * Zašto piramida umesto jednog "zakazano" eventa: Meta traži oko 50 konverzija
  * nedeljno po ad setu da ad set izađe iz faze učenja. Kod poslova ovog reda
@@ -21,10 +20,11 @@
  *   VideoStart         pustio klip                      (custom, bez vrednosti)
  *   Video25            odgledao 25%                     (custom) 33 €
  *   Video50            odgledao 50%                     (custom) 65 €
- *   Schedule           odgledao 75%  (PRIVREMENO)       130 €  ← cilj kampanje
+ *   Video75            odgledao 75%                     (custom) 130 €
  *   Video95            odgledao 95%                     (custom) 217 €
- *   InitiateCheckout   izabrao termin                   650 €
- *   Lead               zakazao poziv (+ CAPI, PRIVREMENO) 1300 €
+ *   Schedule           izabrao termin, 1× po posetiocu  650 €  ← cilj kampanje
+ *   InitiateCheckout   isto (izabrao termin), za kontinuitet kolone   650 €
+ *   Lead               zakazao poziv (+ CAPI)           1300 €
  *   Contact            klik na telefon (analytics.ts)   bez vrednosti
  *
  * Ovo je ceo spisak: drugi delovi sajta Meti ne šalju ništa, a Metini
@@ -155,20 +155,19 @@ export async function pixelAdvancedMatch(input: {
  * standardni eventi su sivi i ne mogu se izabrati ni direktno ni kroz custom
  * konverziju. Custom event se pojavi u listi čim ga Meta prvi put primi.
  *
- * Budžet (25 €/dan) i malo tržište znače da zakazivanja nikad neće biti
- * dovoljno za učenje, pa se kampanja optimizuje na 75% gledanja — najdublji
- * signal kojeg ima dovoljno. Ako ga bude premalo, spustiti se na Video50.
+ * Od 11.12. do 13.12.2026 kampanja je učila na 75% gledanja (tada slato kao
+ * `Schedule`). Jedino zakazivanje stiglo je sa reklame bez ijednog 75%
+ * gledanja, a gledaoci nisu zakazivali — zato cilj sada nosi izbor termina.
  *
  *   25%  Video25   najširi, tek zagrejan
  *   50%  Video50   gledalac, ne prolaznik
- *   75%  Schedule  odgledao skoro sve — cilj kampanje (PRIVREMENO, inače Video75)
+ *   75%  Video75   odgledao skoro sve
  *   95%  Video95   odgledao do kraja, najuži
  */
 const VIDEO_TIERS = {
   25: { event: 'Video25', standard: false, label: 'Odgledao 25% klipa', divisor: 40 },
   50: { event: 'Video50', standard: false, label: 'Odgledao 50% klipa', divisor: 20 },
-  /* PRIVREMENO: 75% ide kao standardni Schedule (vidi zaglavlje fajla). */
-  75: { event: 'Schedule', standard: true, label: 'Odgledao 75% klipa', divisor: 10 },
+  75: { event: 'Video75', standard: false, label: 'Odgledao 75% klipa', divisor: 10 },
   95: { event: 'Video95', standard: false, label: 'Odgledao klip do kraja', divisor: 6 },
 } as const;
 
@@ -192,17 +191,51 @@ export function trackVideoProgress(clip: string, percent: 25 | 50 | 75 | 95): vo
 
 /* ── Sloj 2: mikro-konverzije ───────────────────────────────────────────── */
 
-/** Izabrao termin u kalendaru — započeo zakazivanje, ali još nije poslao. */
+/* Pamti u browseru da je ovaj posetilac već izabrao termin. Bez ovoga bi
+   svako novo otvaranje stranice (ili povratak sutra) poslalo još jedan
+   Schedule, pa bi jedan radoznao čovek izgledao kao više njih — a baš po toj
+   brojci Meta uči. "Po posetiocu" = po browseru; bolje bez prijave ne ide. */
+const SLOT_PICKED_KEY = 'aisajt_meta_slot_picked';
+const SLOT_PICKED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function slotPickAlreadySent(): boolean {
+  try {
+    const at = Number(window.localStorage.getItem(SLOT_PICKED_KEY));
+    return at > 0 && Date.now() - at < SLOT_PICKED_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function markSlotPickSent(): void {
+  try {
+    window.localStorage.setItem(SLOT_PICKED_KEY, String(Date.now()));
+  } catch {
+    /* Privatni režim bez storage-a: ostaje zaštita "jednom po poseti" na stranici. */
+  }
+}
+
+/**
+ * Izabrao termin u kalendaru — CILJ KAMPANJE (`Schedule`, od 13.12.2026).
+ * Šalje se jednom po posetiocu u 30 dana: promena termina, osvežavanje ili
+ * ponovni dolazak se ne broje ponovo. Uz njega ide i `InitiateCheckout`
+ * (isti trenutak) da kolona "Checkouts initiated" i dalje znači izbor termina
+ * kao i pre 13.12.
+ */
 export function trackBookingStarted(slotAt: string): void {
-  pixelTrack('InitiateCheckout', {
-    content_name: 'Zakazivanje poziva',
+  if (!pixelReady() || slotPickAlreadySent()) return;
+  const params = {
+    content_name: 'Izabran termin',
     content_category: 'booking',
     slot_at: slotAt,
-    /* Termin je izabran, ali forma još nije poslata — otprilike polovina
-       odavde završi, pa nosi pola vrednosti zakazanog poziva. */
+    /* Termin je izabran, ali forma još nije poslata — nosi pola vrednosti
+       zakazanog poziva. */
     value: Math.round(LEAD_VALUE_EUR / 2),
     currency: 'EUR',
-  });
+  };
+  pixelTrack('Schedule', params);
+  pixelTrack('InitiateCheckout', params);
+  markSlotPickSent();
 }
 
 /* ── Sloj 3: konverzija ─────────────────────────────────────────────────── */
@@ -224,8 +257,8 @@ export const LEAD_VALUE_EUR = 1300;
 /**
  * Zakazivanje uspešno poslato — jedina konverzija koju ovaj modul šalje.
  *
- * PRIVREMENO ide kao `Lead` (ne `Schedule` — taj sada nosi 75% videa, vidi
- * zaglavlje fajla). Posle zakazivanja stranica prelazi na /thank-you sa
+ * Ide kao `Lead` (ne `Schedule` — taj nosi izbor termina, vidi zaglavlje
+ * fajla). Posle zakazivanja stranica prelazi na /thank-you sa
  * `metaScheduleSent: true` u router state-u, pa tamošnji trackLeadGeneration()
  * šalje samo GA, a Meti NE šalje svoj `Lead` — inače bi jedno zakazivanje
  * bilo dva Lead-a. Event se šalje odavde jer je ovo poslednja tačka u kojoj
@@ -238,7 +271,7 @@ export function trackBookingCompleted(
   const eventId = newEventId();
 
   pixelTrack(
-    'Lead', // PRIVREMENO (bilo 'Schedule') — vidi zaglavlje fajla
+    'Lead', // pravo zakazivanje — vidi zaglavlje fajla
     {
       content_name: 'Zakazan poziv',
       content_category: 'booking',
