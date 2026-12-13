@@ -326,9 +326,9 @@ export function IzradaSajtaDetaljiPage() {
   /* Jednom po poseti. Klip se može pustiti ponovo, a termin promeniti preko
      "Promeni termin"; bez ovoga isti posetilac je slao VideoStart i izbor
      termina onoliko puta koliko je kliknuo, pa je izgledao kao više
-     zainteresovanih ljudi. Izbor termina (`Schedule`) je cilj kampanje, pa
-     trackBookingStarted dodatno pamti u browseru i ne broji isti posetilac
-     ni pri osvežavanju ni pri ponovnom dolasku. */
+     zainteresovanih ljudi. Za izbor termina trackBookingStarted dodatno
+     pamti u browseru i ne broji isti posetilac ni pri osvežavanju ni pri
+     ponovnom dolasku. */
   const videoStartSentRef = useRef(false);
   const bookingStartSentRef = useRef(false);
   const handleVideoStart = () => {
@@ -454,8 +454,8 @@ export function IzradaSajtaDetaljiPage() {
     }
     setTimeout(() => {
       /* Ime ide kroz state (ne URL), a metaScheduleSent javlja thank-you
-         stranici da je Meta već dobila konverziju zakazivanja (`Lead`,
-         vidi utils/metaPixel.ts), pa ne šalje svoju. */
+         stranici da je Meta već dobila konverziju zakazivanja (`Schedule`
+         i `Lead`, vidi utils/metaPixel.ts), pa ne šalje svoju. */
       navigate(`/thank-you?source=funnel_booking&lang=${language}`, {
         state: { name: fullName, metaScheduleSent: true },
       });
