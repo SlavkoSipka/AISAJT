@@ -22,6 +22,7 @@ import { NAP } from '../../lib/site-config';
 import { ARROW, BTN, CONTAINER, FOCUS, SECTION, TYPE, useIsomorphicLayoutEffect, useScrollReveal, vars } from '../funnel/ui';
 import { Words } from '../funnel/Words';
 import { FunnelCta, FunnelFooter, FunnelHeader, PhoneLink } from '../funnel/FunnelChrome';
+import { MessageButtons } from '../funnel/MessageButtons';
 
 /* ─── Proces kao priča ────────────────────────────────────────────────────
    Sadržaj sekcije se zakači za ekran i na njemu stoji jedan korak. Skrol menja
@@ -1061,6 +1062,16 @@ export function IzradaSajtaDetaljiPage() {
       </main>
 
       <FunnelFooter />
+
+      {/* WhatsApp i Viber, dole desno iznad mehurića za zakazivanje. Vidljivi
+          su odmah i stalno (forma je na telefonu skoro na vrhu, pa bi pravilo
+          "sakrij dok je forma u kadru" sakrilo dugmad baš na početku); sklanjaju
+          se samo dok je widget za zakazivanje otvoren. */}
+      <MessageButtons
+        language={language}
+        raised={bubbleVisible && !bookingInView}
+        hidden={widgetOpen}
+      />
 
       {/* Plutajući widget vodi na formu (sakriven na mobilnom dok je forma u kadru).
 

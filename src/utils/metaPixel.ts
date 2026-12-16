@@ -25,6 +25,7 @@
  *   Schedule           zakazao poziv (+ CAPI)           1300 €  ← cilj kampanje
  *   Lead               zakazao poziv (+ CAPI), isto, za kolonu "Leads"  1300 €
  *   Contact            klik na telefon (analytics.ts)   bez vrednosti
+ *   MessageClick       klik WhatsApp/Viber (custom)     bez vrednosti
  *
  * Ovo je ceo spisak: drugi delovi sajta Meti ne šalju ništa, a Metini
  * automatski eventi su isključeni u loaderu (root.tsx, autoConfig).
@@ -233,6 +234,20 @@ export function trackBookingStarted(slotAt: string): void {
   };
   pixelTrack('InitiateCheckout', params);
   markSlotPickSent();
+}
+
+/**
+ * Klik na plutajuće dugme WhatsApp ili Viber (od 16.12.2026). Custom event
+ * `MessageClick`, odvojen od `Contact` (klik na telefon) da se poruke i
+ * pozivi ne mešaju. U Ads Manageru se vidi kroz custom konverziju
+ * napravljenu od ovog eventa. Nije cilj kampanje.
+ */
+export function trackMessageClick(channel: 'whatsapp' | 'viber'): void {
+  pixelTrackCustom('MessageClick', {
+    channel,
+    content_name: channel === 'whatsapp' ? 'Poruka WhatsApp' : 'Poruka Viber',
+    placement: 'funnel_floating',
+  });
 }
 
 /* ── Sloj 3: konverzija ─────────────────────────────────────────────────── */
