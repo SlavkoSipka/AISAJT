@@ -5,8 +5,6 @@ import { trackEvent } from '../../utils/analytics';
 
 /* Broj bez "+" — wa.me i Viber ga traže u ovom obliku. */
 const NUMBER = NAP.phone.tel.replace('+', '');
-const GREETING_SR = 'Zdravo, zanima me izrada sajta.';
-const GREETING_EN = 'Hi, I am interested in a website.';
 
 /* Ikone: Simple Icons (CC0), viewBox 0 0 24 24. */
 const WHATSAPP_PATH =
@@ -30,7 +28,6 @@ export function MessageButtons({ language, raised, hidden }: {
   hidden: boolean;
 }) {
   const sr = language === 'sr';
-  const text = encodeURIComponent(sr ? GREETING_SR : GREETING_EN);
   /* Jednom po kanalu po poseti — dupli tap ne pravi dva događaja. */
   const sentRef = useRef<{ whatsapp?: boolean; viber?: boolean }>({});
   const onClick = (channel: 'whatsapp' | 'viber') => {
@@ -57,7 +54,8 @@ export function MessageButtons({ language, raised, hidden }: {
       }}
     >
       <a
-        href={`viber://chat?number=%2B${NUMBER}&draft=${text}`}
+        /* Bez unapred upisane poruke — odluka vlasnika. */
+        href={`viber://chat?number=%2B${NUMBER}`}
         onClick={() => onClick('viber')}
         className={`${btn} bg-[#7360F2]`}
         aria-label={sr ? 'Pišite nam na Viber' : 'Message us on Viber'}
@@ -65,7 +63,7 @@ export function MessageButtons({ language, raised, hidden }: {
         <svg viewBox="0 0 24 24" className="w-7 h-7" fill="currentColor" aria-hidden="true"><path d={VIBER_PATH} /></svg>
       </a>
       <a
-        href={`https://wa.me/${NUMBER}?text=${text}`}
+        href={`https://wa.me/${NUMBER}`}
         target="_blank"
         rel="noopener noreferrer"
         onClick={() => onClick('whatsapp')}
