@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getStoredConsent, storeConsent } from '../../utils/consent';
+import { stopClarity } from '../../utils/clarity';
 
 declare global {
   interface Window {
@@ -44,6 +45,7 @@ export function CookieConsentBanner() {
     // Meta Pixel na funnelu radi i pre odgovora na baner; ko odbije, gasi se
     // odmah (Metin consent API — pixel posle ovoga ne šalje ništa).
     window.fbq?.('consent', 'revoke');
+    stopClarity(); // snimci sesija na funnelu, isto pravilo kao Pixel
     setVisible(false);
   };
 
